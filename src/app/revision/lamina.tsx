@@ -195,9 +195,9 @@ function Editable({ lamina, clave, nombre, cambios, alCambiar, alTocar, activo, 
 
   async function preparar() {
     const doc = marco.current?.contentDocument;
-    if (!doc?.body) return;
+    // Una pieza puede ser solo una imagen, sin textos: igual se muestra.
+    if (!doc?.body?.childElementCount) return;
     const nodos = nodosDeTexto(doc);
-    if (!nodos.length) return;
     originales.current = nodos.map((n) => n.nodeValue ?? '');
     for (const nodo of nodos) {
       const envoltura = doc.createElement('dm-t');

@@ -35,7 +35,7 @@ const ESCRITORIO = '(min-width: 1024px) and (pointer: fine)';
 
 type Borrador = { textos: Revision['textos']; descripcion: string; nota: string };
 /** Lo que se está cambiando en una pieza y todavía no se guardó. */
-type Trabajo = Borrador & { historial: Borrador[]; base: string | null };
+type Trabajo = Borrador & { historial: Borrador[]; base: string | null; /** Casilla «Con correcciones»; sin tocar, sigue lo que corresponde. */ marcar?: boolean };
 type Editando = { que: 'texto'; lamina: number; indice: number; original: string } | { que: 'descripcion' } | { que: 'nota' };
 
 type Props = {
@@ -58,7 +58,8 @@ const trabajoInicial = (pieza: DatosPieza, revision: Revision): Trabajo => ({
 
 const descripcionCambiada = (pieza: DatosPieza, descripcion: string) => (pieza.descripcion === null || descripcion === pieza.descripcion ? null : descripcion);
 
-const difiere = (pieza: DatosPieza, trabajo: Borrador, revision: Revision) =>
+const difiere = (pieza: DatosPieza, trabajo: Trabajo, revision: Revision) =>
+  (trabajo.marcar !== undefined && trabajo.marcar !== (revision.estado === 'correcciones')) ||
   trabajo.nota !== revision.nota ||
   descripcionCambiada(pieza, trabajo.descripcion) !== revision.descripcion ||
   JSON.stringify(trabajo.textos) !== JSON.stringify(revision.textos);
@@ -162,9 +163,12 @@ export function Detalle({ piezas, actual, revisiones, clave, alGuardar, alIr }: 
     alIr(null);
   };
 
-  // Guardar con correcciones o nota deja la pieza "con correcciones", salvo que ya esté desaprobada.
-  const hayCorrecciones = Boolean(nota.trim()) || distintaDelOriginal;
-  const estadoAlGuardar: Estado = revision.estado === 'desaprobado' ? 'desaprobado' : hayCorrecciones ? 'correcciones' : 'pendiente';
+  // Escribir o cambiar una nota no cambia el estado. La pieza pasa a "con correcciones" si se corrigen
+  // sus textos o si se marca la casilla; una desaprobada sigue desaprobada.
+  const contenidoCambiado = JSON.stringify(textos) !== JSON.stringify(revision.textos) || descripcionNueva !== revision.descripcion;
+  const marcar = borrador.marcar ?? (revision.estado === 'correcciones' || (contenidoCambiado && distintaDelOriginal));
+  const estadoAlGuardar: Estado =
+    revision.estado === 'desaprobado' ? 'desaprobado' : marcar ? 'correcciones' : revision.estado === 'aprobado' ? 'aprobado' : 'pendiente';
 
   async function guardar(estado: Estado, pinOverride?: string) {
     const requierePermiso = estado === 'aprobado' || estado === 'desaprobado';
@@ -422,6 +426,21 @@ export function Detalle({ piezas, actual, revisiones, clave, alGuardar, alIr }: 
           <p role="status" className={cn('text-sm text-muted-foreground', mensaje?.mal && 'font-semibold text-destructive')}>
             {mensaje?.texto ?? 'Cambios sin guardar.'}
           </p>
+        )}
+
+        {revision.estado !== 'desaprobado' && (
+          <label className="flex cursor-pointer select-none items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={marcar}
+              onChange={(e) => {
+                fijar({ marcar: e.target.checked });
+                setMensaje(null);
+              }}
+              className="h-4 w-4 shrink-0 accent-primary"
+            />
+            Marcar «Con correcciones»
+          </label>
         )}
 
         <div className="grid grid-cols-3 gap-2">
