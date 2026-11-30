@@ -60,7 +60,7 @@ export default function EditAboutPage() {
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-        mainTitle: "Casi 50 Años de Confianza y Tecnología",
+        mainTitle: "Desde 1976, Confianza y Tecnología",
         mainDescription: "Darío Martínez Computación nace en San Francisco con un objetivo claro: brindar soluciones reales y confiables. Hemos acompañado la evolución tecnológica desde sus inicios, consolidándonos como un referente de seriedad y conocimiento técnico en la región.",
         aboutImage: undefined,
         workProcessTitle: "Nuestra Forma de Trabajar",
@@ -115,7 +115,7 @@ export default function EditAboutPage() {
 
       if (data) {
         form.reset({
-          mainTitle: data.titulo ?? "Casi 50 Años de Confianza y Tecnología",
+          mainTitle: data.titulo ?? "Desde 1976, Confianza y Tecnología",
           mainDescription: data.descripcion ?? "Darío Martínez Computación nace en San Francisco con un objetivo claro: brindar soluciones reales y confiables. Hemos acompañado la evolución tecnológica desde sus inicios, consolidándonos como un referente de seriedad y conocimiento técnico en la región.",
           aboutImage: undefined,
           workProcessTitle: data.work_process_title ?? "Nuestra Forma de Trabajar",

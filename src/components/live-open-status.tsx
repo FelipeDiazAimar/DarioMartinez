@@ -84,6 +84,9 @@ export function LiveOpenStatus({
     return () => window.clearInterval(timer);
   }, []);
 
+  // Pedido del cliente (26/11): no mostrar «Cerrado» ni «Cerrado al mediodía».
+  if (status && !status.isOpen) return null;
+
   if (!status) {
     return (
       <span

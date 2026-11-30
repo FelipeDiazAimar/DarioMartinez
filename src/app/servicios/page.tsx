@@ -217,11 +217,7 @@ export default function ServiciosPage() {
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#001C57] via-[#001C57]/25 to-transparent" />
                 </div>
-                <div className="grid grid-cols-3 divide-x divide-white/15 p-4 text-center">
-                  <div>
-                    <p className="font-headline text-base font-bold text-white tabular-nums">90 días</p>
-                    <p className="text-xs text-white/75">Garantía</p>
-                  </div>
+                <div className="grid grid-cols-2 divide-x divide-white/15 p-4 text-center">
                   <div>
                     <p className="font-headline text-base font-bold text-white tabular-nums">24–72 hs</p>
                     <p className="text-xs text-white/75">Diagnóstico</p>

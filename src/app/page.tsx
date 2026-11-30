@@ -224,7 +224,7 @@ const defaultHomeContent = {
   clients: [] as Array<{ name: string; logoUrl: string }>,
   about_title: 'Sobre Nosotros',
   about_description:
-    'Somos una empresa con casi 50 años de experiencia en el sector tecnológico, brindando soluciones integrales a nuestros clientes. Nuestro compromiso es ofrecer un servicio de calidad, con atención personalizada y los mejores productos del mercado.',
+    'Somos una empresa con experiencia en el sector tecnológico desde 1976, brindando soluciones integrales a nuestros clientes. Nuestro compromiso es ofrecer un servicio de calidad, con atención personalizada y los mejores productos del mercado.',
   mission_title: 'Misión',
   mission_description:
     'Facilitar el acceso a la tecnología, ofreciendo productos y servicios de vanguardia que impulsen el desarrollo de nuestros clientes.',
@@ -560,24 +560,18 @@ export default function Home() {
                   priority
                   className="aspect-[4/3] w-full object-cover"
                 />
-                <div className="grid grid-cols-3 divide-x divide-border border-t border-border bg-gradient-to-r from-white via-[#F5F8FF] to-white text-center">
+                <div className="grid grid-cols-2 divide-x divide-border border-t border-border bg-gradient-to-r from-white via-[#F5F8FF] to-white text-center">
                   <div className="px-3 py-3.5">
                     <p className="font-headline text-lg font-bold text-primary sm:text-xl">
-                      <CountUp to={50} prefix="~" suffix=" años" />
+                      1976
                     </p>
-                    <p className="text-xs text-muted-foreground">Trayectoria</p>
+                    <p className="text-xs text-muted-foreground">Desde</p>
                   </div>
                   <div className="px-3 py-3.5">
                     <p className="font-headline text-lg font-bold text-primary sm:text-xl">
                       <CountUp to={coverageLocations.length} prefix="+" />
                     </p>
                     <p className="text-xs text-muted-foreground">Localidades</p>
-                  </div>
-                  <div className="px-3 py-3.5">
-                    <p className="font-headline text-lg font-bold text-primary sm:text-xl">
-                      <CountUp to={90} suffix=" días" />
-                    </p>
-                    <p className="text-xs text-muted-foreground">Garantía taller</p>
                   </div>
                 </div>
               </SpotlightCard>
@@ -673,11 +667,7 @@ export default function Home() {
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2.5 text-center">
-                    <div className="rounded-xl border border-white/15 bg-white/10 px-2.5 py-3 backdrop-blur-sm">
-                      <p className="font-headline text-base font-bold text-white tabular-nums">90 días</p>
-                      <p className="mt-0.5 text-xs text-white/75">Garantía escrita</p>
-                    </div>
+                  <div className="grid grid-cols-2 gap-2.5 text-center">
                     <div className="rounded-xl border border-white/15 bg-white/10 px-2.5 py-3 backdrop-blur-sm">
                       <p className="font-headline text-base font-bold text-white tabular-nums">24–72 hs</p>
                       <p className="mt-0.5 text-xs text-white/75">Diagnóstico</p>

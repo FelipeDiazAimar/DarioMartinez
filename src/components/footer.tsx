@@ -134,7 +134,7 @@ export function Footer({ forceShow }: { forceShow?: boolean } = {}) {
             </div>
 
             <p className="max-w-md text-sm leading-relaxed text-foreground/75">
-              Tu aliado en soluciones tecnológicas desde hace más de 50 años.
+              Tu aliado en soluciones tecnológicas desde 1976.
             </p>
 
             <div className="grid gap-4 rounded-2xl border border-primary/12 bg-white/95 p-5 shadow-sm sm:grid-cols-2">

@@ -366,7 +366,7 @@ export function ProductDetailClient({
                   <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                   <div>
                     <p className="font-semibold text-foreground">Respaldo y asesoramiento técnico</p>
-                    <p className="text-muted-foreground">Casi 50 años acompañando hogares y comercios de la zona.</p>
+                    <p className="text-muted-foreground">Desde 1976 acompañando hogares y comercios de la zona.</p>
                   </div>
                 </div>
               </div>

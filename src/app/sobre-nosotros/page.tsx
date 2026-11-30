@@ -26,7 +26,7 @@ import { supabase } from '@/lib/supabase-client';
 import { trackEvent } from '@/lib/analytics-client';
 
 const defaultAboutContent = {
-  titulo: 'Casi 50 Años de Confianza y Tecnología',
+  titulo: 'Desde 1976, Confianza y Tecnología',
   descripcion:
     'Darío Martínez Computación nace en San Francisco con un objetivo claro: brindar soluciones reales y confiables. Hemos acompañado la evolución tecnológica desde sus inicios, consolidándonos como un referente de seriedad y conocimiento técnico en la región.',
   historia:
@@ -150,7 +150,7 @@ export default function SobreNosotrosPage() {
                     <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold text-white/90 backdrop-blur-sm">
                       Historia y evolución
                     </span>
-                    <span className="font-mono text-xs text-emerald-300">Desde hace ~50 años</span>
+                    <span className="font-mono text-xs text-emerald-300">Desde 1976</span>
                   </div>
 
                   {/* Evolución visual del logo sobre lienzo limpio */}
@@ -167,24 +167,18 @@ export default function SobreNosotrosPage() {
                   </div>
 
                   {/* Indicadores reales animados */}
-                  <div className="grid grid-cols-3 gap-2.5 text-center">
+                  <div className="grid grid-cols-2 gap-2.5 text-center">
                     <div className="rounded-xl border border-white/15 bg-white/10 px-2.5 py-3 backdrop-blur-sm">
                       <p className="font-headline text-lg font-extrabold text-white">
-                        <CountUp to={50} prefix="~" />
+                        1976
                       </p>
-                      <p className="mt-0.5 text-xs text-white/75">Años de oficio</p>
+                      <p className="mt-0.5 text-xs text-white/75">Año de inicio</p>
                     </div>
                     <div className="rounded-xl border border-white/15 bg-white/10 px-2.5 py-3 backdrop-blur-sm">
                       <p className="font-headline text-lg font-extrabold text-white">
                         <CountUp to={35} prefix="+" />
                       </p>
                       <p className="mt-0.5 text-xs text-white/75">Localidades</p>
-                    </div>
-                    <div className="rounded-xl border border-white/15 bg-white/10 px-2.5 py-3 backdrop-blur-sm">
-                      <p className="font-headline text-lg font-extrabold text-emerald-300">
-                        <CountUp to={90} suffix="d" />
-                      </p>
-                      <p className="mt-0.5 text-xs text-white/75">Garantía taller</p>
                     </div>
                   </div>
                 </div>

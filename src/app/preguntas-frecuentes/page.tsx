@@ -56,7 +56,7 @@ const allFaqs = [
   {
     question: '¿Ofrecen garantía por las reparaciones?',
     answer:
-      'Sí, todas nuestras reparaciones de hardware cuentan con una garantía de 90 días que cubre tanto la mano de obra como los repuestos utilizados. La garantía no cubre problemas de software o fallas causadas por mal uso.',
+      'Sí, todas nuestras reparaciones de hardware cuentan con garantía, que cubre tanto la mano de obra como los repuestos utilizados. La garantía no cubre problemas de software o fallas causadas por mal uso.',
   },
   {
     question: '¿Cuánto tiempo suelen tardar las reparaciones?',
