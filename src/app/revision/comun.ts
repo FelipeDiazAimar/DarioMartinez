@@ -31,6 +31,49 @@ export function hayTextoCorregido(revision: Revision) {
   return revision.descripcion !== null || Object.values(revision.textos).some((t) => Object.keys(t).length > 0);
 }
 
+const DISPOSITIVO = 'dm-revision-dispositivo';
+
+/** Id al azar de este navegador: permite editar o borrar lo que se escribió desde acá. */
+export function idDispositivo() {
+  try {
+    let id = localStorage.getItem(DISPOSITIVO);
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem(DISPOSITIVO, id);
+    }
+    return id;
+  } catch {
+    return '';
+  }
+}
+
+export const encabezados = (clave: string, extra: Record<string, string> = {}) => ({
+  'x-revision-clave': clave,
+  'x-revision-dispositivo': idDispositivo(),
+  ...extra,
+});
+
+/** «hoy 14:32», «ayer 9:05» o «3/12 14:32». */
+export function cuando(fecha: string) {
+  const d = new Date(fecha);
+  if (Number.isNaN(d.getTime()) || d.getTime() === 0) return '';
+  const hora = d.toLocaleTimeString('es-AR', { hour: 'numeric', minute: '2-digit' });
+  const dia = (x: Date) => x.toDateString();
+  const hoy = new Date();
+  const ayer = new Date(hoy.getTime() - 86_400_000);
+  if (dia(d) === dia(hoy)) return `hoy ${hora}`;
+  if (dia(d) === dia(ayer)) return `ayer ${hora}`;
+  return `${d.getDate()}/${d.getMonth() + 1} ${hora}`;
+}
+
+/** Para las tarjetas: cuántas correcciones faltan y si lo último es una respuesta. */
+export function resumenHilo(revision: Revision) {
+  const porCorregir = revision.comentarios.filter((c) => c.tipo === 'correccion' && !c.hecha).length;
+  // Después de una versión nueva ya no cuenta como «respondida».
+  const ultimo = revision.comentarios.at(-1);
+  return { porCorregir, respondida: ultimo?.tipo === 'respuesta', mensajes: revision.comentarios.filter((c) => c.tipo !== 'version').length };
+}
+
 const descargas = new Map<string, Promise<string>>();
 
 /** HTML de una lámina (se pide una sola vez por visita). */

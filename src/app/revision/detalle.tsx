@@ -1,18 +1,19 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Columns2,
   Copy,
-  Delete,
   Loader2,
-  Lock,
+  MessageSquareText,
   Printer,
   RotateCcw,
-  Save,
+  Send,
   ThumbsDown,
   Undo2,
   X,
@@ -20,23 +21,27 @@ import {
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import { REVISION_VACIA, type Estado, type Pieza as DatosPieza, type Revision } from '@/lib/revision-tipos';
+import { pideDecision } from '@/lib/revision-reglas';
+import { REVISION_VACIA, type Decision, type Pieza as DatosPieza, type Revision } from '@/lib/revision-tipos';
 import { Carrete } from './carrete';
 import { Comparar } from './comparar';
-import { NOMBRE_ESTADO, NOMBRE_TIPO } from './comun';
-import { EditorMovil } from './editor-movil';
+import { NOMBRE_ESTADO, NOMBRE_TIPO, encabezados, resumenHilo } from './comun';
+import { EditorMovil, useVentanaVisible } from './editor-movil';
 import { MarcaEstado } from './estado';
+import { Hilo } from './hilo';
 import { imprimir } from './imprimir';
 import { Pieza } from './lamina';
+import { TecladoPin } from './teclado-pin';
 
 const AUTOR_GUARDADO = 'dm-revision-autor';
 // PC con mouse: se escribe sobre la pieza. El resto (celular, tableta) usa el campo grande.
 const ESCRITORIO = '(min-width: 1024px) and (pointer: fine)';
 
-type Borrador = { textos: Revision['textos']; descripcion: string; nota: string };
+type Borrador = { textos: Revision['textos']; descripcion: string; mensaje: string };
 /** Lo que se está cambiando en una pieza y todavía no se guardó. */
-type Trabajo = Borrador & { historial: Borrador[]; base: string | null; /** Casilla «Con correcciones»; sin tocar, sigue lo que corresponde. */ marcar?: boolean };
-type Editando = { que: 'texto'; lamina: number; indice: number; original: string } | { que: 'descripcion' } | { que: 'nota' };
+type Trabajo = Borrador & { historial: Borrador[]; base: string | null };
+type Editando = { que: 'texto'; lamina: number; indice: number; original: string } | { que: 'descripcion' };
+type Aviso = { texto: string; mal?: boolean };
 
 type Props = {
   /** Las piezas entre las que se puede desplazar, en orden. */
@@ -44,6 +49,8 @@ type Props = {
   actual: string;
   revisiones: Record<string, Revision>;
   clave: string;
+  /** Este dispositivo tiene el PIN de respuestas. */
+  responder: boolean;
   alGuardar: (id: string, revision: Revision) => void;
   alIr: (id: string | null) => void;
 };
@@ -51,21 +58,20 @@ type Props = {
 const trabajoInicial = (pieza: DatosPieza, revision: Revision): Trabajo => ({
   textos: revision.textos,
   descripcion: revision.descripcion ?? pieza.descripcion ?? '',
-  nota: revision.nota,
+  mensaje: '',
   historial: [],
-  base: revision.actualizado,
+  base: revision.contenidoActualizado,
 });
 
 const descripcionCambiada = (pieza: DatosPieza, descripcion: string) => (pieza.descripcion === null || descripcion === pieza.descripcion ? null : descripcion);
 
-const difiere = (pieza: DatosPieza, trabajo: Trabajo, revision: Revision) =>
-  (trabajo.marcar !== undefined && trabajo.marcar !== (revision.estado === 'correcciones')) ||
-  trabajo.nota !== revision.nota ||
-  descripcionCambiada(pieza, trabajo.descripcion) !== revision.descripcion ||
-  JSON.stringify(trabajo.textos) !== JSON.stringify(revision.textos);
+const contenidoDistinto = (pieza: DatosPieza, trabajo: Trabajo, revision: Revision) =>
+  descripcionCambiada(pieza, trabajo.descripcion) !== revision.descripcion || JSON.stringify(trabajo.textos) !== JSON.stringify(revision.textos);
+
+const difiere = (pieza: DatosPieza, trabajo: Trabajo, revision: Revision) => trabajo.mensaje.trim() !== '' || contenidoDistinto(pieza, trabajo, revision);
 
 /** Vista de acotaciones: todo a la vista, debajo del encabezado del sitio y sin desplazarse hacia abajo. */
-export function Detalle({ piezas, actual, revisiones, clave, alGuardar, alIr }: Props) {
+export function Detalle({ piezas, actual, revisiones, clave, responder, alGuardar, alIr }: Props) {
   const [escritorio] = useState(() => window.matchMedia(ESCRITORIO).matches);
   const posicion = Math.max(0, piezas.findIndex((p) => p.id === actual));
   const pieza = piezas[posicion];
@@ -83,22 +89,25 @@ export function Detalle({ piezas, actual, revisiones, clave, alGuardar, alIr }: 
   const [comparando, setComparando] = useState<string | null>(null);
   const [autor, setAutor] = useState('');
   const [esAdmin, setEsAdmin] = useState(false);
-  const [pinPendiente, setPinPendiente] = useState<'aprobado' | 'desaprobado' | null>(null);
-  const [pinInput, setPinInput] = useState('');
-  const [pinError, setPinError] = useState('');
+  const [pin, setPin] = useState<{ accion: 'aprobar' | 'desaprobar'; error: string } | null>(null);
+  const [decidiendo, setDecidiendo] = useState(false);
+  const [hilo, setHilo] = useState(false);
   const [guardando, setGuardando] = useState(false);
-  const [aviso, setAviso] = useState<{ id: string; texto: string; mal?: boolean } | null>(null);
-  const mensaje = aviso?.id === pieza.id ? aviso : null;
-  const setMensaje = (m: { texto: string; mal?: boolean } | null) => setAviso(m && { id: pieza.id, ...m });
+  const [aviso, setAviso] = useState<(Aviso & { id: string }) | null>(null);
+  const mensajeEstado = aviso?.id === pieza.id ? aviso : null;
+  const avisar = (m: Aviso | null) => setAviso(m && { id: pieza.id, ...m });
 
-  const { textos, descripcion, nota } = borrador;
+  const { textos, descripcion, mensaje } = borrador;
   const llevaDescripcion = pieza.descripcion !== null;
   const nombreDescripcion = pieza.tipo === 'idea' ? 'Idea' : 'Descripción';
   const descripcionNueva = descripcionCambiada(pieza, descripcion);
   const sinGuardar = difiere(pieza, borrador, revision);
+  const contenidoCambiado = contenidoDistinto(pieza, borrador, revision);
+  const hayMensaje = mensaje.trim() !== '';
   const distintaDelOriginal = Object.keys(textos).length > 0 || descripcionNueva !== null;
   const comparacion = comparando === pieza.id;
   const pendientesDeGuardar = piezas.filter((p) => trabajos[p.id] && difiere(p, trabajos[p.id], revisionDe(p.id))).length;
+  const resumen = resumenHilo(revision);
 
   const fijar = (parte: Partial<Trabajo>) => setTrabajos((t) => ({ ...t, [pieza.id]: { ...(t[pieza.id] ?? trabajoInicial(pieza, revision)), ...parte } }));
 
@@ -108,8 +117,8 @@ export function Detalle({ piezas, actual, revisiones, clave, alGuardar, alIr }: 
     const grupo = `${pieza.id}:${campo}`;
     const nuevoPaso = ultimoPaso.current.grupo !== grupo || ahora - ultimoPaso.current.momento > 1200;
     ultimoPaso.current = { grupo, momento: ahora };
-    fijar({ ...parte, ...(nuevoPaso && { historial: [...historial.slice(-99), { textos, descripcion, nota }] }) });
-    setMensaje(null);
+    fijar({ ...parte, ...(nuevoPaso && { historial: [...historial.slice(-99), { textos, descripcion, mensaje }] }) });
+    avisar(null);
   }
 
   function cambiarTextos(laminaId: string, cambios: Record<string, string>) {
@@ -140,10 +149,7 @@ export function Detalle({ piezas, actual, revisiones, clave, alGuardar, alIr }: 
     document.body.style.overflow = 'hidden';
     try {
       setAutor(localStorage.getItem(AUTOR_GUARDADO) ?? '');
-      const adminOk =
-        sessionStorage.getItem('isAdminAuthenticated') === 'true' ||
-        localStorage.getItem('isAdminAuthenticated') === 'true';
-      setEsAdmin(adminOk);
+      setEsAdmin(sessionStorage.getItem('isAdminAuthenticated') === 'true' || localStorage.getItem('isAdminAuthenticated') === 'true');
     } catch {}
     return () => {
       document.body.style.overflow = '';
@@ -152,123 +158,186 @@ export function Detalle({ piezas, actual, revisiones, clave, alGuardar, alIr }: 
 
   useEffect(() => {
     if (!pendientesDeGuardar) return;
-    const avisar = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', avisar);
-    return () => window.removeEventListener('beforeunload', avisar);
+    const alSalir = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', alSalir);
+    return () => window.removeEventListener('beforeunload', alSalir);
   }, [pendientesDeGuardar]);
 
   const cerrar = () => {
     const cuantas = pendientesDeGuardar === 1 ? 'una pieza' : `${pendientesDeGuardar} piezas`;
-    if (pendientesDeGuardar && !window.confirm(`Hay cambios sin guardar en ${cuantas}. ¿Salir igual?`)) return;
+    if (pendientesDeGuardar && !window.confirm(`Hay cambios sin enviar en ${cuantas}. ¿Salir igual?`)) return;
     alIr(null);
   };
 
-  // Escribir o cambiar una nota no cambia el estado. La pieza pasa a "con correcciones" si se corrigen
-  // sus textos o si se marca la casilla; una desaprobada sigue desaprobada.
-  const contenidoCambiado = JSON.stringify(textos) !== JSON.stringify(revision.textos) || descripcionNueva !== revision.descripcion;
-  const marcar = borrador.marcar ?? (revision.estado === 'correcciones' || (contenidoCambiado && distintaDelOriginal));
-  const estadoAlGuardar: Estado =
-    revision.estado === 'desaprobado' ? 'desaprobado' : marcar ? 'correcciones' : revision.estado === 'aprobado' ? 'aprobado' : 'pendiente';
-
-  async function guardar(estado: Estado, pinOverride?: string) {
-    const requierePermiso = estado === 'aprobado' || estado === 'desaprobado';
-    const pinUsado = (pinOverride ?? '').trim();
-
-    if (requierePermiso && !esAdmin && !pinUsado) {
-      setPinError('');
-      setPinInput('');
-      setPinPendiente(estado);
-      return;
-    }
-
+  /** Llama al servidor. Devuelve la revisión nueva, o null si algo salió mal (ya avisado). */
+  async function llamar(cuerpo: Record<string, unknown>, pinUsado?: string): Promise<Revision | null> {
     setGuardando(true);
-    setMensaje(null);
-    setPinError('');
+    avisar(null);
     try {
-      localStorage.setItem(AUTOR_GUARDADO, autor);
-    } catch {}
-    try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'x-revision-clave': clave,
-      };
-      if (pinUsado) {
-        headers['x-revision-pin'] = pinUsado;
-      }
       const respuesta = await fetch('/api/revision/pieza', {
-        method: 'PUT',
-        headers,
-        body: JSON.stringify({ id: pieza.id, estado, nota, descripcion: descripcionNueva, textos, autor, base: borrador.base }),
+        method: 'POST',
+        headers: encabezados(clave, { 'Content-Type': 'application/json', ...(pinUsado && { 'x-revision-pin': pinUsado }) }),
+        body: JSON.stringify({ id: pieza.id, ...cuerpo }),
       });
       const datos = await respuesta.json();
       if (respuesta.status === 403 && datos?.requierePin) {
-        setPinPendiente(estado === 'aprobado' || estado === 'desaprobado' ? estado : 'aprobado');
-        setPinInput('');
-        setPinError(datos.error || 'PIN incorrecto. Intentá de nuevo.');
-        return;
+        setPin((p) => p && { ...p, error: datos.error || 'PIN incorrecto. Probá de nuevo.' });
+        return null;
       }
-      if (respuesta.status === 409) {
+      if (respuesta.status === 409 && datos?.requiereDecision) {
+        alGuardar(pieza.id, { ...revision, estado: datos.estado });
+        setDecidiendo(true);
+        return null;
+      }
+      if (respuesta.status === 409 && datos?.actual) {
         alGuardar(pieza.id, datos.actual);
-        fijar({ base: datos.actual.actualizado });
-        setMensaje({ texto: `${datos.error} Lo tuyo sigue acá: revisalo y volvé a guardar.`, mal: true });
-        return;
+        fijar({ base: datos.actual.contenidoActualizado });
+        avisar({ texto: `${datos.error} Lo tuyo sigue acá: revisalo y volvé a enviar.`, mal: true });
+        return null;
       }
-      if (!respuesta.ok) throw new Error(datos.error);
-      setPinPendiente(null);
-      setPinInput('');
+      if (!respuesta.ok) throw new Error(datos?.error);
       alGuardar(pieza.id, datos.revision);
-      setTrabajos(({ [pieza.id]: _, ...resto }) => resto);
-      setMensaje({ texto: estado === 'aprobado' ? 'Aprobada y guardada.' : `Guardada como "${NOMBRE_ESTADO[estado].toLowerCase()}".` });
+      return datos.revision as Revision;
     } catch (e) {
-      setMensaje({ texto: e instanceof Error && e.message ? e.message : 'No se pudo guardar. Revisá la conexión.', mal: true });
+      avisar({ texto: e instanceof Error && e.message ? e.message : 'No se pudo guardar. Revisá la conexión.', mal: true });
+      return null;
     } finally {
       setGuardando(false);
     }
   }
 
-  const tocarDigitoPin = (digito: string) => {
-    if (guardando || !pinPendiente) return;
-    setPinError('');
-    setPinInput((prev) => {
-      if (prev.length >= 4) return prev;
-      const next = prev + digito;
-      if (next.length === 4) {
-        window.setTimeout(() => {
-          guardar(pinPendiente, next);
-        }, 120);
-      }
-      return next;
-    });
+  const recordarAutor = () => {
+    try {
+      localStorage.setItem(AUTOR_GUARDADO, autor.trim());
+    } catch {}
   };
 
-  useEffect(() => {
-    if (!pinPendiente) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key >= '0' && e.key <= '9') {
-        e.preventDefault();
-        tocarDigitoPin(e.key);
-      } else if (e.key === 'Backspace') {
-        e.preventDefault();
-        setPinInput((prev) => prev.slice(0, -1));
-        setPinError('');
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        setPinPendiente(null);
-        setPinInput('');
-        setPinError('');
+  const contenido = () => ({ descripcion: descripcionNueva, textos, autor: autor.trim(), base: borrador.base });
+
+  /** Lo ya enviado sale del borrador; lo demás queda. */
+  const limpiar = (r: Revision, sinMensaje: boolean) =>
+    setTrabajos((t) => {
+      const { [pieza.id]: previo, ...resto } = t;
+      if (!previo) return resto;
+      const nuevo = { ...previo, ...(sinMensaje && { mensaje: '' }), base: r.contenidoActualizado };
+      return difiere(pieza, nuevo, r) ? { ...resto, [pieza.id]: nuevo } : resto;
+    });
+
+  /** Botón principal: manda la corrección (o la respuesta) y los textos cambiados. */
+  async function enviar(decision?: Decision) {
+    recordarAutor();
+    if (responder && hayMensaje) {
+      const r = await llamar({ accion: 'responder', texto: mensaje, hechas: [] });
+      if (!r) return;
+      limpiar(r, true);
+      if (!contenidoCambiado) {
+        avisar({ texto: 'Respuesta enviada.' });
+        setHilo(false);
+        return;
       }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
+    }
+    const texto = responder ? '' : mensaje;
+    if (pideDecision(revision.estado) && !decision) {
+      setDecidiendo(true);
+      return;
+    }
+    const r = await llamar({ accion: 'corregir', texto, ...contenido(), ...(decision && { decision }) });
+    if (!r) return;
+    setDecidiendo(false);
+    limpiar(r, true);
+    setHilo(false);
+    avisar({ texto: r.estado === 'correcciones' ? 'Enviado. La pieza quedó «Con correcciones».' : `Enviado. La pieza sigue «${NOMBRE_ESTADO[r.estado]}».` });
+  }
+
+  async function aprobarODesaprobar(accion: 'aprobar' | 'desaprobar', pinUsado?: string) {
+    if (!esAdmin && !pinUsado) {
+      setPin({ accion, error: '' });
+      return;
+    }
+    recordarAutor();
+    const r = await llamar({ accion, texto: mensaje, ...contenido() }, pinUsado);
+    if (!r) return;
+    setPin(null);
+    limpiar(r, true);
+    avisar({ texto: accion === 'aprobar' ? 'Aprobada.' : 'Desaprobada.' });
+  }
+
+  async function editarMensaje(comentario: string, texto: string) {
+    return Boolean(await llamar({ accion: 'editar', comentario, texto }));
+  }
 
   const editables = pieza.laminas.some((l) => l.html);
   const imprimible = pieza.laminas.length > 0 && pieza.laminas.every((l) => !l.archivo?.mime.startsWith('video/'));
-  const copiar = () => navigator.clipboard.writeText(descripcion).then(() => setMensaje({ texto: 'Copiado.' }));
+  const copiar = () => navigator.clipboard.writeText(descripcion).then(() => avisar({ texto: 'Copiado.' }));
   const laminaEditada = editando?.que === 'texto' ? pieza.laminas[editando.lamina] : null;
 
+  // Qué va a pasar al tocar el botón principal, dicho antes de tocarlo.
+  const etiquetaEnviar = responder && hayMensaje ? 'Responder' : hayMensaje ? 'Enviar corrección' : contenidoCambiado ? 'Guardar cambios' : 'Enviar';
+  const consecuencia = !sinGuardar
+    ? null
+    : responder && hayMensaje && !contenidoCambiado
+      ? 'Las respuestas no cambian el estado.'
+      : revision.estado === 'pendiente'
+        ? 'Al enviar, la pieza pasa a «Con correcciones».'
+        : revision.estado === 'correcciones'
+          ? 'La pieza sigue «Con correcciones».'
+          : `Está ${NOMBRE_ESTADO[revision.estado].toLowerCase()}: al enviar vas a elegir si sigue así.`;
+
+  const hiloProps = {
+    comentarios: revision.comentarios,
+    responder,
+    ocupado: guardando,
+    alMarcar: (comentario: string, hecha: boolean) => void llamar({ accion: 'marcar', comentario, hecha }),
+    alEditar: editarMensaje,
+    alBorrar: (comentario: string) => void llamar({ accion: 'borrar', comentario }),
+  };
+
+  const redactor = (grande: boolean) => (
+    <div className="space-y-1.5">
+      {!responder && (
+        <input
+          value={autor}
+          maxLength={60}
+          onChange={(e) => setAutor(e.target.value)}
+          onBlur={recordarAutor}
+          placeholder="Tu nombre"
+          aria-label="Tu nombre"
+          autoComplete="name"
+          className="h-10 w-full rounded-md border border-input bg-background px-3 text-base lg:h-9 lg:text-sm"
+        />
+      )}
+      <Textarea
+        value={mensaje}
+        maxLength={4000}
+        rows={grande ? 4 : 3}
+        onChange={(e) => cambiar({ mensaje: e.target.value }, 'mensaje')}
+        placeholder={responder ? 'Escribí una respuesta…' : 'Escribí qué hay que corregir…'}
+        aria-label={responder ? 'Respuesta' : 'Corrección'}
+        // 16 px en el celular: con menos, iPhone acerca la pantalla al escribir.
+        className="resize-none text-base lg:text-sm"
+      />
+    </div>
+  );
+
+  const botonEnviar = (className?: string) => (
+    <Button className={cn('gap-1.5 px-2', className)} disabled={guardando || !sinGuardar} onClick={() => enviar()}>
+      {guardando ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <Send className="h-4 w-4 shrink-0" />}
+      <span className="truncate">{etiquetaEnviar}</span>
+    </Button>
+  );
+
+  const lineaEstado = (mensajeEstado || consecuencia) && (
+    <p role="status" className={cn('text-sm text-muted-foreground', mensajeEstado?.mal && 'font-semibold text-destructive')}>
+      {mensajeEstado?.texto ?? consecuencia}
+    </p>
+  );
+
+  const textoResumen = resumen.mensajes
+    ? [`${resumen.mensajes} ${resumen.mensajes === 1 ? 'mensaje' : 'mensajes'}`, resumen.porCorregir && `${resumen.porCorregir} por corregir`].filter(Boolean).join(' · ')
+    : 'Sin correcciones todavía';
+
   return (
-    <section aria-label={pieza.titulo} className="fixed inset-0 z-50 flex flex-col bg-background lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-1">
+    <section aria-label={pieza.titulo} className="fixed inset-0 z-50 flex flex-col bg-background lg:grid lg:grid-cols-[minmax(0,1fr)_26rem] lg:grid-rows-1">
       <div
         className="flex min-h-0 flex-1 flex-col"
         style={{
@@ -288,7 +357,7 @@ export function Detalle({ piezas, actual, revisiones, clave, alGuardar, alIr }: 
               size="sm"
               aria-label="Imprimir"
               className="hidden sm:inline-flex"
-              onClick={() => imprimir(pieza, textos, clave).catch(() => setMensaje({ texto: 'No se pudo preparar la impresión.', mal: true }))}
+              onClick={() => imprimir(pieza, textos, clave).catch(() => avisar({ texto: 'No se pudo preparar la impresión.', mal: true }))}
             >
               <Printer className="h-4 w-4 sm:mr-1.5" />
               <span className="hidden sm:inline">Imprimir</span>
@@ -348,21 +417,21 @@ export function Detalle({ piezas, actual, revisiones, clave, alGuardar, alIr }: 
             alTocar={(lamina, indice, original) => setEditando({ que: 'texto', lamina, indice, original })}
           />
         ) : (
-        <Carrete
-          piezas={piezas}
-          actual={posicion}
-          alElegir={(i) => {
-            setEditando(null);
-            setComparando(null);
-            alIr(piezas[i].id);
-          }}
-          clave={clave}
-          escritorio={escritorio}
-          textosDe={(p) => trabajoDe(p).textos}
-          descripcionDe={(p) => trabajoDe(p).descripcion}
-          alCambiar={cambiarTextos}
-          alTocar={(lamina, indice, original) => setEditando({ que: 'texto', lamina, indice, original })}
-        />
+          <Carrete
+            piezas={piezas}
+            actual={posicion}
+            alElegir={(i) => {
+              setEditando(null);
+              setComparando(null);
+              alIr(piezas[i].id);
+            }}
+            clave={clave}
+            escritorio={escritorio}
+            textosDe={(p) => trabajoDe(p).textos}
+            descripcionDe={(p) => trabajoDe(p).descripcion}
+            alCambiar={cambiarTextos}
+            alTocar={(lamina, indice, original) => setEditando({ que: 'texto', lamina, indice, original })}
+          />
         )}
       </div>
 
@@ -390,7 +459,6 @@ export function Detalle({ piezas, actual, revisiones, clave, alGuardar, alIr }: 
           </Button>
         </div>
 
-        {/* Celular: botón compacto para descripción si existe */}
         {llevaDescripcion && (
           <div className="lg:hidden">
             <Button variant="secondary" size="sm" className="w-full" onClick={() => setEditando({ que: 'descripcion' })}>
@@ -400,7 +468,7 @@ export function Detalle({ piezas, actual, revisiones, clave, alGuardar, alIr }: 
         )}
 
         {llevaDescripcion && (
-          <div className="hidden min-h-0 flex-[2] flex-col gap-1 lg:flex">
+          <div className="hidden max-h-[28%] min-h-[7rem] shrink-0 flex-col gap-1 lg:flex">
             <div className="flex items-center justify-between">
               <label htmlFor="descripcion" className="text-sm font-semibold">{nombreDescripcion}</label>
               <Button variant="ghost" size="sm" className="h-7" onClick={copiar}><Copy className="mr-1.5 h-3.5 w-3.5" /> Copiar</Button>
@@ -409,68 +477,67 @@ export function Detalle({ piezas, actual, revisiones, clave, alGuardar, alIr }: 
           </div>
         )}
 
-        <div className="flex min-h-0 flex-col gap-1 lg:flex-1">
-          <label htmlFor="nota" className="hidden text-sm font-semibold lg:block">Nota</label>
-          <Textarea
-            id="nota"
-            rows={2}
-            value={nota}
-            maxLength={4000}
-            placeholder="Agregar nota, corrección o comentario..."
-            onChange={(e) => cambiar({ nota: e.target.value }, 'nota')}
-            className="min-h-[54px] resize-none text-sm lg:min-h-0 lg:flex-1"
-          />
+        {/* Celular: el hilo se abre en una hoja a pantalla completa. */}
+        <button
+          type="button"
+          onClick={() => setHilo(true)}
+          className={cn(
+            'flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left lg:hidden',
+            hayMensaje ? 'border-primary bg-[#EEF4FF]' : 'border-border bg-white',
+          )}
+        >
+          <MessageSquareText className="h-5 w-5 shrink-0 text-primary" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">{hayMensaje ? 'Tenés un mensaje sin enviar' : 'Correcciones'}</span>
+            <span className="block truncate text-xs text-muted-foreground">{textoResumen}</span>
+          </span>
+          <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
+        </button>
+
+        {/* PC: el hilo y el campo para escribir, en el panel. */}
+        <div className="hidden min-h-0 flex-[3] flex-col gap-2 lg:flex">
+          <h2 className="text-sm font-semibold">Correcciones</h2>
+          <Hilo {...hiloProps} className="min-h-0 flex-1" />
+          {redactor(false)}
         </div>
 
-        {(mensaje || sinGuardar) && (
-          <p role="status" className={cn('text-sm text-muted-foreground', mensaje?.mal && 'font-semibold text-destructive')}>
-            {mensaje?.texto ?? 'Cambios sin guardar.'}
-          </p>
-        )}
-
-        {revision.estado !== 'desaprobado' && (
-          <label className="flex cursor-pointer select-none items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={marcar}
-              onChange={(e) => {
-                fijar({ marcar: e.target.checked });
-                setMensaje(null);
-              }}
-              className="h-4 w-4 shrink-0 accent-primary"
-            />
-            Marcar «Con correcciones»
-          </label>
-        )}
+        {lineaEstado}
 
         <div className="grid grid-cols-3 gap-2">
           <Button
             variant="outline"
             className="gap-1.5 border-rose-200 px-2 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
             disabled={guardando}
-            onClick={() => guardar('desaprobado')}
+            onClick={() => aprobarODesaprobar('desaprobar')}
           >
-            <ThumbsDown className="h-4 w-4 shrink-0" />
+            <ThumbsDown className="h-4 w-4 shrink-0 max-sm:hidden" />
             <span className="truncate">Desaprobar</span>
           </Button>
-          <Button
-            className="gap-1.5 px-2"
-            disabled={guardando || !sinGuardar}
-            onClick={() => guardar(estadoAlGuardar)}
-          >
-            <Save className="h-4 w-4 shrink-0" />
-            <span className="truncate">Guardar</span>
-          </Button>
-          <Button
-            className="gap-1.5 bg-green-700 px-2 text-white hover:bg-green-800"
-            disabled={guardando}
-            onClick={() => guardar('aprobado')}
-          >
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
+          {/* En el celular, sin nada para enviar, este botón abre el hilo para escribir. */}
+          {!sinGuardar && (
+            <Button variant="default" className="gap-1.5 px-2 lg:hidden" onClick={() => setHilo(true)}>
+              <MessageSquareText className="h-4 w-4 shrink-0" />
+              <span className="truncate">{responder ? 'Responder' : 'Corregir'}</span>
+            </Button>
+          )}
+          {botonEnviar(cn(!sinGuardar && 'max-lg:hidden'))}
+          <Button className="gap-1.5 bg-green-700 px-2 text-white hover:bg-green-800" disabled={guardando} onClick={() => aprobarODesaprobar('aprobar')}>
+            <CheckCircle2 className="h-4 w-4 shrink-0 max-sm:hidden" />
             <span className="truncate">Aprobar</span>
           </Button>
         </div>
       </div>
+
+      {hilo && (
+        <HojaHilo titulo={pieza.titulo} alCerrar={() => setHilo(false)}>
+          <Hilo {...hiloProps} className="min-h-0 flex-1 p-3" />
+          <div className="space-y-2 border-t bg-white p-3">
+            {redactor(true)}
+            {lineaEstado}
+            {botonEnviar('h-12 w-full text-base')}
+          </div>
+        </HojaHilo>
+      )}
 
       {editando?.que === 'texto' && laminaEditada && (
         <EditorMovil
@@ -498,122 +565,79 @@ export function Detalle({ piezas, actual, revisiones, clave, alGuardar, alIr }: 
       {editando?.que === 'descripcion' && (
         <EditorMovil titulo={nombreDescripcion} maximo={4000} valor={descripcion} alCambiar={(v) => cambiar({ descripcion: v }, 'descripcion')} alCerrar={() => setEditando(null)} />
       )}
-      {editando?.que === 'nota' && (
-        <EditorMovil titulo="Nota" maximo={4000} valor={nota} alCambiar={(v) => cambiar({ nota: v }, 'nota')} alCerrar={() => setEditando(null)} />
+
+      {decidiendo && (
+        <Decidir
+          estado={revision.estado === 'desaprobado' ? 'desaprobado' : 'aprobado'}
+          ocupado={guardando}
+          alElegir={(d) => enviar(d)}
+          alCerrar={() => setDecidiendo(false)}
+        />
       )}
-      {pinPendiente && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Teclado PIN de aprobación"
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-md"
-        >
-          <div className="w-full max-w-[330px] overflow-hidden rounded-[2rem] border border-primary/15 bg-white shadow-[0_32px_70px_-20px_rgba(4,17,51,0.55)]">
-            {/* Cabecera del teclado PIN */}
-            <div className="relative bg-gradient-to-br from-[#041133] via-[#002878] to-[#1D44B2] px-6 pb-5 pt-5 text-white">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="absolute right-3 top-3 h-8 w-8 rounded-full text-white/75 hover:bg-white/15 hover:text-white"
-                onClick={() => {
-                  setPinPendiente(null);
-                  setPinInput('');
-                  setPinError('');
-                }}
-                aria-label="Cerrar"
-              >
-                <X className="h-4 w-4" />
-              </Button>
 
-              <div className="flex flex-col items-center text-center">
-                <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white/15 ring-1 ring-white/25 backdrop-blur-sm">
-                  {guardando ? <Loader2 className="h-5 w-5 animate-spin" /> : <Lock className="h-5 w-5" />}
-                </span>
-                <h3 className="mt-3 font-headline text-lg font-extrabold tracking-tight">
-                  {pinPendiente === 'aprobado' ? 'Confirmar aprobación' : 'Confirmar desaprobación'}
-                </h3>
-                <p className="mt-0.5 text-xs text-blue-100/85">Ingresá el PIN de 4 dígitos</p>
-
-                {/* 4 indicadores de dígitos */}
-                <div className="mt-4 flex items-center justify-center gap-3.5">
-                  {[0, 1, 2, 3].map((i) => {
-                    const filled = i < pinInput.length;
-                    return (
-                      <span
-                        key={i}
-                        className={cn(
-                          'h-4 w-4 rounded-full border-2 transition-all duration-150',
-                          pinError
-                            ? 'border-rose-300 bg-rose-400/30'
-                            : filled
-                              ? 'scale-110 border-amber-300 bg-amber-300 shadow-[0_0_12px_rgba(252,211,77,0.75)]'
-                              : 'border-white/40 bg-white/10',
-                        )}
-                      />
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            {/* Cuerpo: error + teclado numérico 3×4 */}
-            <div className="p-5">
-              <div className="mb-3 min-h-[18px] text-center">
-                {pinError && <p className="text-xs font-semibold text-rose-600">{pinError}</p>}
-              </div>
-
-              <div className="grid grid-cols-3 gap-2.5">
-                {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    disabled={guardando}
-                    onClick={() => tocarDigitoPin(d)}
-                    className="flex h-14 items-center justify-center rounded-2xl border border-primary/12 bg-[#F6F9FF] font-headline text-2xl font-bold text-foreground shadow-2xs transition-all duration-150 hover:border-primary/40 hover:bg-[#EBF2FF] hover:text-primary active:scale-95 active:bg-primary active:text-white disabled:opacity-50"
-                  >
-                    {d}
-                  </button>
-                ))}
-
-                <button
-                  type="button"
-                  disabled={guardando || pinInput.length === 0}
-                  onClick={() => {
-                    setPinInput('');
-                    setPinError('');
-                  }}
-                  className="flex h-14 items-center justify-center rounded-2xl border border-border bg-white text-xs font-bold uppercase tracking-wider text-muted-foreground transition-all hover:bg-muted active:scale-95 disabled:opacity-40"
-                >
-                  Borrar
-                </button>
-
-                <button
-                  type="button"
-                  disabled={guardando}
-                  onClick={() => tocarDigitoPin('0')}
-                  className="flex h-14 items-center justify-center rounded-2xl border border-primary/12 bg-[#F6F9FF] font-headline text-2xl font-bold text-foreground shadow-2xs transition-all duration-150 hover:border-primary/40 hover:bg-[#EBF2FF] hover:text-primary active:scale-95 active:bg-primary active:text-white disabled:opacity-50"
-                >
-                  0
-                </button>
-
-                <button
-                  type="button"
-                  disabled={guardando || pinInput.length === 0}
-                  onClick={() => {
-                    setPinInput((prev) => prev.slice(0, -1));
-                    setPinError('');
-                  }}
-                  aria-label="Borrar último dígito"
-                  className="flex h-14 items-center justify-center rounded-2xl border border-border bg-white text-foreground transition-all hover:bg-muted active:scale-95 disabled:opacity-40"
-                >
-                  <Delete className="h-5 w-5" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+      {pin && (
+        <TecladoPin
+          titulo={pin.accion === 'aprobar' ? 'Confirmar aprobación' : 'Confirmar desaprobación'}
+          digitos={4}
+          ocupado={guardando}
+          error={pin.error}
+          alCompletar={(valor) => aprobarODesaprobar(pin.accion, valor)}
+          alCerrar={() => setPin(null)}
+        />
       )}
     </section>
+  );
+}
+
+/** Hoja a pantalla completa para el hilo en el celular; se acomoda al teclado. */
+function HojaHilo({ titulo, alCerrar, children }: { titulo: string; alCerrar: () => void; children: React.ReactNode }) {
+  const caja = useVentanaVisible();
+  return createPortal(
+    <div role="dialog" aria-label={`Correcciones de ${titulo}`} className="fixed inset-x-0 z-[60] flex flex-col bg-slate-50" style={caja ? { top: caja.top, height: caja.alto } : { top: 0, bottom: 0 }}>
+      <div className="flex items-center gap-2 border-b bg-white px-3 py-2">
+        <div className="min-w-0 flex-1">
+          <h3 className="font-semibold">Correcciones</h3>
+          <p className="truncate text-xs text-muted-foreground">{titulo}</p>
+        </div>
+        <Button size="sm" variant="outline" onClick={alCerrar}>
+          Volver
+        </Button>
+      </div>
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
+/** Una aprobada o desaprobada no cambia sola: se elige acá, con dos botones grandes. */
+function Decidir({ estado, ocupado, alElegir, alCerrar }: { estado: 'aprobado' | 'desaprobado'; ocupado: boolean; alElegir: (d: Decision) => void; alCerrar: () => void }) {
+  const nombre = estado === 'aprobado' ? 'aprobada' : 'desaprobada';
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label="Qué pasa con la pieza" className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/60 p-3 sm:items-center">
+      <div className="w-full max-w-sm space-y-4 rounded-3xl bg-white p-5 shadow-2xl">
+        <div className="space-y-1">
+          <h3 className="font-headline text-lg font-extrabold">Esta pieza está {nombre}</h3>
+          <p className="text-sm text-muted-foreground">Lo que escribiste se guarda igual. ¿Cómo queda la pieza?</p>
+        </div>
+        <div className="grid gap-2">
+          <Button
+            className={cn('h-12 justify-start gap-2 text-base', estado === 'aprobado' ? 'bg-green-700 text-white hover:bg-green-800' : 'bg-red-600 text-white hover:bg-red-700')}
+            disabled={ocupado}
+            onClick={() => alElegir('mantener')}
+          >
+            {estado === 'aprobado' ? <CheckCircle2 className="h-5 w-5" /> : <ThumbsDown className="h-5 w-5" />}
+            Sigue {nombre}
+          </Button>
+          <Button className="h-12 justify-start gap-2 bg-blue-700 text-base text-white hover:bg-blue-800" disabled={ocupado} onClick={() => alElegir('corregir')}>
+            <MessageSquareText className="h-5 w-5" />
+            Pasa a «Con correcciones»
+          </Button>
+          <Button variant="ghost" className="h-11" disabled={ocupado} onClick={alCerrar}>
+            Cancelar
+          </Button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }

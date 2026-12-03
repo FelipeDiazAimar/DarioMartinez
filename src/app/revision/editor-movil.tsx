@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 
 /** Alto realmente visible: se achica cuando aparece el teclado del celular. */
-function useVentanaVisible() {
+export function useVentanaVisible() {
   const [caja, setCaja] = useState<{ top: number; alto: number } | null>(null);
   useEffect(() => {
     const vista = window.visualViewport;

@@ -21,12 +21,13 @@ import { AuroraBackdrop } from '@/components/react-bits';
 import { SkeletonBox } from '@/components/skeletons';
 import { cn } from '@/lib/utils';
 import { ESTADOS, REVISION_VACIA, type Estado, type Pieza as DatosPieza, type Revision, type Tipo } from '@/lib/revision-tipos';
-import { BORDE_ESTADO, NOMBRE_TIPO, ORDEN_ESTADO, hayTextoCorregido } from './comun';
+import { BORDE_ESTADO, NOMBRE_TIPO, ORDEN_ESTADO, encabezados, hayTextoCorregido, resumenHilo } from './comun';
 import { Cargar } from './cargar';
 import { Detalle } from './detalle';
 import { MarcaEstado } from './estado';
 import { imprimir } from './imprimir';
 import { Pieza } from './lamina';
+import { TecladoPin } from './teclado-pin';
 
 const FILTRO_ESTADO: Record<Estado, string> = {
   pendiente: 'Pendientes',
@@ -212,6 +213,12 @@ export default function RevisionPage() {
   // Orden al abrir una pieza: guardar no cambia a cuál llevan las flechas.
   const [recorrido, setRecorrido] = useState<string[]>([]);
   const [cargando, setCargando] = useState(false);
+  // Respuestas: se activan con un PIN propio, desde un lugar que no está a la vista (cinco toques al ícono del título).
+  const [responder, setResponder] = useState(false);
+  const [acceso, setAcceso] = useState<'pin' | 'activo' | null>(null);
+  const [accesoError, setAccesoError] = useState('');
+  const [accesoOcupado, setAccesoOcupado] = useState(false);
+  const toques = useRef<number[]>([]);
 
   // La clave va después del # del enlace: el navegador no la manda al servidor ni queda en registros.
   useEffect(() => {
@@ -228,11 +235,12 @@ export default function RevisionPage() {
     if (clave === null) return;
     setError('');
     try {
-      const respuesta = await fetch('/api/revision', { headers: { 'x-revision-clave': clave }, cache: 'no-store' });
+      const respuesta = await fetch('/api/revision', { headers: encabezados(clave), cache: 'no-store' });
       const datos = await respuesta.json();
       if (!respuesta.ok) throw new Error(datos.error);
       setPiezas(datos.piezas);
       setRevisiones(datos.revisiones);
+      setResponder(Boolean(datos.responder));
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : 'No se pudieron cargar las piezas.');
     }
@@ -259,6 +267,40 @@ export default function RevisionPage() {
     valor === 'todas' ? delTipo.length : delTipo.filter((p) => revisionDe(p.id).estado === valor).length;
   const cuantasDeTipo = (valor: Tipo | 'todo') =>
     valor === 'todo' ? delEstado.length : delEstado.filter((p) => p.tipo === valor).length;
+
+  /** Cinco toques seguidos (en menos de 2 s) al ícono del título. */
+  const tocarIcono = () => {
+    const ahora = Date.now();
+    toques.current = [...toques.current.filter((t) => ahora - t < 2000), ahora];
+    if (toques.current.length < 5) return;
+    toques.current = [];
+    setAccesoError('');
+    setAcceso(responder ? 'activo' : 'pin');
+  };
+
+  async function activarRespuestas(pin: string) {
+    setAccesoOcupado(true);
+    setAccesoError('');
+    try {
+      const r = await fetch('/api/revision/acceso', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }) });
+      if (!r.ok) {
+        setAccesoError('PIN incorrecto.');
+        return;
+      }
+      setResponder(true);
+      setAcceso(null);
+    } catch {
+      setAccesoError('Sin conexión. Probá de nuevo.');
+    } finally {
+      setAccesoOcupado(false);
+    }
+  }
+
+  async function desactivarRespuestas() {
+    await fetch('/api/revision/acceso', { method: 'DELETE' }).catch(() => null);
+    setResponder(false);
+    setAcceso(null);
+  }
 
   const abrir = (id: string) => {
     setRecorrido(visibles.map((p) => p.id));
@@ -309,8 +351,13 @@ export default function RevisionPage() {
           <div className="relative z-10 mx-auto flex max-w-[1440px] flex-col justify-between gap-4 px-4 sm:gap-5 sm:px-6 lg:flex-row lg:items-end lg:px-8">
             <div>
               <h1 className="flex items-center gap-2.5 font-headline text-2xl font-extrabold tracking-tight sm:gap-3 sm:text-4xl">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#002878] to-[#2349B6] text-white shadow-md shadow-primary/25 sm:h-11 sm:w-11 sm:rounded-2xl">
+                <span
+                  onClick={tocarIcono}
+                  className="relative grid h-9 w-9 shrink-0 select-none place-items-center rounded-xl bg-gradient-to-br from-[#002878] to-[#2349B6] text-white shadow-md shadow-primary/25 [-webkit-tap-highlight-color:transparent] sm:h-11 sm:w-11 sm:rounded-2xl"
+                >
                   <ClipboardCheck className="h-4 w-4 sm:h-5 sm:w-5" />
+                  {/* Punto discreto: las respuestas están activas en este dispositivo. */}
+                  {responder && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-white" />}
                 </span>
                 Revisión de contenido
               </h1>
@@ -443,11 +490,16 @@ export default function RevisionPage() {
                     const [primera] = pieza.laminas;
                     const descripcion = revision.descripcion ?? pieza.descripcion;
                     const imprimible = Boolean(primera) && !primera.archivo?.mime.startsWith('video/');
+                    const hilo = resumenHilo(revision);
                     const detalles = [
                       pieza.aporte?.autor && `Cargado por ${pieza.aporte.autor}`,
                       hayTextoCorregido(revision) && 'Texto corregido',
-                      revision.nota && 'Con nota',
                     ].filter(Boolean) as string[];
+                    const chip = hilo.porCorregir
+                      ? { texto: `${hilo.porCorregir} por corregir`, clase: 'bg-blue-100 text-blue-800' }
+                      : hilo.respondida
+                        ? { texto: 'Respondida', clase: 'bg-emerald-100 text-emerald-800' }
+                        : null;
                     return (
                       <article
                         key={pieza.id}
@@ -477,13 +529,14 @@ export default function RevisionPage() {
                             {pieza.laminas.length > 1 ? `, ${pieza.laminas.length} imágenes` : ''}
                           </span>
                         </div>
-                        {(detalles.length > 0 || imprimible) && (
+                        {(detalles.length > 0 || chip || imprimible) && (
                           <div
                             className={cn(
                               'space-y-2 border-t border-border/70 bg-white p-2.5',
-                              detalles.length === 0 && 'hidden sm:block',
+                              detalles.length === 0 && !chip && 'hidden sm:block',
                             )}
                           >
+                            {chip && <span className={cn('inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold', chip.clase)}>{chip.texto}</span>}
                             {detalles.length > 0 && <p className="text-xs text-muted-foreground">{detalles.join(' · ')}</p>}
                             {imprimible && (
                               <Button
@@ -523,12 +576,28 @@ export default function RevisionPage() {
         />
       )}
 
+      {acceso === 'pin' && (
+        <TecladoPin titulo="Respuestas" digitos={6} ocupado={accesoOcupado} error={accesoError} alCompletar={activarRespuestas} alCerrar={() => setAcceso(null)} />
+      )}
+      {acceso === 'activo' && (
+        <div role="dialog" aria-modal="true" aria-label="Respuestas" className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4" onClick={() => setAcceso(null)}>
+          <div className="w-full max-w-xs space-y-3 rounded-3xl bg-white p-5 text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <p className="font-semibold">Las respuestas están activas en este dispositivo.</p>
+            <div className="grid gap-2">
+              <Button variant="outline" onClick={desactivarRespuestas}>Desactivar</Button>
+              <Button onClick={() => setAcceso(null)}>Listo</Button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {piezaAbierta && clave !== null && (
         <Detalle
           piezas={recorrido.flatMap((id) => todas.filter((p) => p.id === id))}
           actual={piezaAbierta.id}
           revisiones={revisiones}
           clave={clave}
+          responder={responder}
           alGuardar={(id, revision) => setRevisiones((antes) => ({ ...antes, [id]: revision }))}
           alIr={setAbierta}
         />

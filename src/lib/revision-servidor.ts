@@ -1,10 +1,12 @@
 // Almacén de la sección /revision: un bucket privado de Supabase con el catálogo,
 // las piezas y un archivo de estado por pieza. Solo se usa desde rutas del servidor.
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
+import { comentariosDesdeNota } from '@/lib/revision-reglas';
 import { REVISION_VACIA, type Pieza, type Revision } from '@/lib/revision-tipos';
 
-const BUCKET = 'revision';
+// REVISION_BUCKET permite probar en local contra una copia sin tocar lo que usa el grupo.
+const BUCKET = process.env.REVISION_BUCKET || 'revision';
 
 // Huella SHA-256 de la clave que viaja en el enlace (la clave es aleatoria y no está en el repositorio).
 // Para cambiar el enlace: generar otra clave y reemplazar esta huella.
@@ -31,6 +33,50 @@ export function puedeAprobar(request: Request) {
   if (!pin) return false;
   const huella = createHash('sha256').update(pin).digest();
   return timingSafeEqual(huella, Buffer.from(HUELLA_PIN_APROBACION, 'hex'));
+}
+
+// Respuestas: un PIN propio, aparte del de aprobar. Va en la variable REVISION_PIN_RESPUESTA
+// (el repositorio es público: ni el PIN ni su huella pueden estar en el código).
+// Al ingresarlo bien, el navegador recibe una cookie con una firma derivada del PIN.
+export const COOKIE_RESPUESTA = 'revision_r';
+export const DURACION_RESPUESTA = 60 * 60 * 24 * 90;
+
+function firmaRespuesta() {
+  const pin = process.env.REVISION_PIN_RESPUESTA?.trim();
+  return pin ? createHmac('sha256', pin).update('dm-revision-respuesta').digest('hex') : null;
+}
+
+function iguales(a: string, b: string) {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+/** Devuelve la firma para la cookie si el PIN es correcto. */
+export function firmaSiPinRespuesta(pin: string) {
+  const esperado = process.env.REVISION_PIN_RESPUESTA?.trim();
+  return esperado && iguales(pin.trim(), esperado) ? firmaRespuesta() : null;
+}
+
+export function puedeResponder(request: Request) {
+  const firma = firmaRespuesta();
+  const cookie = /(?:^|;\s*)revision_r=([a-f0-9]+)/.exec(request.headers.get('cookie') ?? '')?.[1];
+  return Boolean(firma && cookie && iguales(cookie, firma));
+}
+
+/** Huella del dispositivo (id al azar que guarda cada navegador): para editar o borrar lo propio. */
+export function huellaDispositivo(request: Request) {
+  const id = (request.headers.get('x-revision-dispositivo') ?? '').trim();
+  return id ? createHash('sha256').update(`dispositivo:${id}`).digest('hex').slice(0, 32) : '';
+}
+
+/** Lo que ve el navegador: sin huellas, con `mio` en lo que escribió ese dispositivo. */
+export function paraNavegador(revision: Revision, request: Request): Revision {
+  const propia = huellaDispositivo(request);
+  return {
+    ...revision,
+    comentarios: revision.comentarios.map(({ dispositivo, ...c }) => ({ ...c, mio: Boolean(propia && dispositivo === propia) })),
+  };
 }
 
 export function almacen() {
@@ -69,8 +115,21 @@ async function versiones() {
   return porPieza;
 }
 
+/** Los archivos de antes tienen una sola nota en vez del hilo: se convierte al leer. */
+export function normalizar(crudo: Record<string, unknown>): Revision {
+  const { nota, ...resto } = crudo as Partial<Revision> & { nota?: unknown };
+  const revision: Revision = { ...REVISION_VACIA, ...resto };
+  if (resto.contenidoActualizado === undefined) revision.contenidoActualizado = revision.actualizado;
+  if (!Array.isArray(resto.comentarios)) {
+    revision.comentarios =
+      // Sin autor: en la nota vieja no se sabe quién escribió cada párrafo.
+      typeof nota === 'string' && nota.trim() ? comentariosDesdeNota(nota, '', revision.actualizado ?? new Date(0).toISOString()) : [];
+  }
+  return revision;
+}
+
 async function leerArchivo(nombre: string): Promise<Revision> {
-  return { ...REVISION_VACIA, ...JSON.parse(await leerTexto(`estado/${nombre}`)) };
+  return normalizar(JSON.parse(await leerTexto(`estado/${nombre}`)));
 }
 
 export async function leerRevision(id: string): Promise<Revision> {

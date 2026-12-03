@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { almacen, claveValida, leerPiezas, leerRevisiones } from '@/lib/revision-servidor';
+import { almacen, claveValida, leerPiezas, leerRevisiones, paraNavegador, puedeResponder } from '@/lib/revision-servidor';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +18,11 @@ export async function GET(request: Request) {
       const enlaces = new Map(data.map((d) => [d.path, d.signedUrl]));
       for (const archivo of archivos) archivo.url = enlaces.get(archivo.ruta);
     }
-    return NextResponse.json({ piezas, revisiones }, { headers: { 'Cache-Control': 'no-store' } });
+    const paraEste = Object.fromEntries(Object.entries(revisiones).map(([id, r]) => [id, paraNavegador(r, request)]));
+    return NextResponse.json(
+      { piezas, revisiones: paraEste, responder: puedeResponder(request) },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
   } catch (error) {
     console.error('[revision] no se pudieron leer las piezas', error);
     return NextResponse.json({ error: 'No se pudieron cargar las piezas.' }, { status: 500 });
