@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Archivo, Public_Sans, JetBrains_Mono } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 import { SITE_URL, BUSINESS } from '@/lib/site';
 import { Toaster } from '@/components/ui/toaster';
@@ -15,23 +15,25 @@ import { GoogleAdsTag } from '@/components/google-ads-tag';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 
-const archivo = Archivo({
-  subsets: ['latin'],
-  weight: ['500', '600', '700', '800'],
+// Fuentes servidas desde la propia web (paquetes @fontsource-variable): el build no depende de Google Fonts,
+// que a veces falla en Vercel y corta el despliegue.
+const archivo = localFont({
+  src: '../../node_modules/@fontsource-variable/archivo/files/archivo-latin-wght-normal.woff2',
+  weight: '100 900',
   variable: '--font-headline',
   display: 'swap',
 });
 
-const publicSans = Public_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
+const publicSans = localFont({
+  src: '../../node_modules/@fontsource-variable/public-sans/files/public-sans-latin-wght-normal.woff2',
+  weight: '100 900',
   variable: '--font-body',
   display: 'swap',
 });
 
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
+const jetbrainsMono = localFont({
+  src: '../../node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2',
+  weight: '100 800',
   variable: '--font-mono',
   display: 'swap',
 });

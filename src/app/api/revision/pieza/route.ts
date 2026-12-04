@@ -12,7 +12,7 @@ import {
   puedeResponder,
 } from '@/lib/revision-servidor';
 import { estadoAlCorregir, estadoAlResolver, textoCambios } from '@/lib/revision-reglas';
-import type { Comentario, Estado, Revision } from '@/lib/revision-tipos';
+import { ESTADOS, type Comentario, type Estado, type Revision } from '@/lib/revision-tipos';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +34,7 @@ const cuerpo = z.discriminatedUnion('accion', [
   z.object({ accion: z.literal('marcar'), id: z.string().max(100), comentario: z.string().max(80), hecha: z.boolean() }),
   z.object({ accion: z.literal('editar'), id: z.string().max(100), comentario: z.string().max(80), texto: z.string().max(4000) }),
   z.object({ accion: z.literal('borrar'), id: z.string().max(100), comentario: z.string().max(80) }),
+  z.object({ accion: z.literal('estado'), id: z.string().max(100), estado: z.enum(ESTADOS) }),
 ]);
 
 const error = (texto: string, status: number, extra: object = {}) => NextResponse.json({ error: texto, ...extra }, { status });
@@ -67,7 +68,7 @@ export async function POST(request: Request) {
   if (!datos.success) return error('No se pudo guardar: datos incompletos o demasiado largos.', 400);
   const pedido = datos.data;
 
-  if ((pedido.accion === 'responder' || pedido.accion === 'marcar') && !puedeResponder(request)) {
+  if ((pedido.accion === 'responder' || pedido.accion === 'marcar' || pedido.accion === 'estado') && !puedeResponder(request)) {
     return error('No tenés permiso para responder desde este dispositivo.', 403);
   }
 
@@ -114,6 +115,9 @@ export async function POST(request: Request) {
       textos = pedido.textos;
       descripcion = descripcionNueva;
       autor = pedido.autor.trim();
+    } else if (pedido.accion === 'estado') {
+      // Modo personal: cualquier estado, sin reglas ni mensajes en el hilo.
+      estado = pedido.estado;
     } else if (pedido.accion === 'responder') {
       if (!pedido.texto.trim() && !pedido.hechas.length) return error('Escribí una respuesta o marcá algo como hecho.', 400);
       comentarios = comentarios.map((c) => (c.tipo === 'correccion' && pedido.hechas.includes(c.id) ? { ...c, hecha: true } : c));

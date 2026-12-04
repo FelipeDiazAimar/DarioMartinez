@@ -23,7 +23,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { pideDecision } from '@/lib/revision-reglas';
-import { REVISION_VACIA, type Decision, type Pieza as DatosPieza, type Revision } from '@/lib/revision-tipos';
+import { ESTADOS, REVISION_VACIA, type Decision, type Estado, type Pieza as DatosPieza, type Revision } from '@/lib/revision-tipos';
 import { Carrete } from './carrete';
 import { Comparar } from './comparar';
 import { NOMBRE_ESTADO, NOMBRE_TIPO, encabezados, resumenHilo } from './comun';
@@ -94,6 +94,7 @@ export function Detalle({ piezas, actual, revisiones, clave, responder, alGuarda
   const [autor, setAutor] = useState('');
   const [decidiendo, setDecidiendo] = useState(false);
   const [borrando, setBorrando] = useState<string | null>(null);
+  const [eligiendoEstado, setEligiendoEstado] = useState<string | null>(null);
   const [hilo, setHilo] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState<(Aviso & { id: string }) | null>(null);
@@ -357,7 +358,14 @@ export function Detalle({ piezas, actual, revisiones, clave, responder, alGuarda
       >
         <div className="flex items-center gap-1 border-b bg-white px-2 py-1.5">
           <Button variant="ghost" size="icon" onClick={cerrar} aria-label="Volver a la lista"><X /></Button>
-          <MarcaEstado estado={revision.estado} className="rounded-full px-3 py-1 text-sm" />
+          {responder ? (
+            <button type="button" aria-label="Cambiar estado" title="Cambiar estado" onClick={() => setEligiendoEstado(pieza.id)} className="flex items-center rounded-full">
+              <MarcaEstado estado={revision.estado} className="rounded-full px-3 py-1 text-sm" />
+              <ChevronDown aria-hidden className="-ml-0.5 h-4 w-4 text-muted-foreground" />
+            </button>
+          ) : (
+            <MarcaEstado estado={revision.estado} className="rounded-full px-3 py-1 text-sm" />
+          )}
           <span className="min-w-0 flex-1 truncate pl-1 text-sm text-muted-foreground max-sm:invisible">{pieza.aporte?.autor ? `${NOMBRE_TIPO[pieza.tipo]} de ${pieza.aporte.autor}` : NOMBRE_TIPO[pieza.tipo]}</span>
           <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{posicion + 1} de {piezas.length}</span>
           {responder && (
@@ -598,6 +606,20 @@ export function Detalle({ piezas, actual, revisiones, clave, responder, alGuarda
         <EditorMovil titulo={nombreDescripcion} maximo={4000} valor={descripcion} alCambiar={(v) => cambiar({ descripcion: v }, 'descripcion')} alCerrar={() => setEditando(null)} />
       )}
 
+      {eligiendoEstado === pieza.id && (
+        <ElegirEstado
+          actual={revision.estado}
+          ocupado={guardando}
+          alCerrar={() => setEligiendoEstado(null)}
+          alElegir={async (estado) => {
+            if (estado === revision.estado) return setEligiendoEstado(null);
+            if (await llamar({ accion: 'estado', estado })) {
+              setEligiendoEstado(null);
+              avisar({ texto: `Quedó «${NOMBRE_ESTADO[estado]}».` });
+            }
+          }}
+        />
+      )}
       {borrando === pieza.id && (
         <Borrar
           titulo={pieza.titulo}
@@ -643,6 +665,39 @@ function HojaHilo({ titulo, alCerrar, children }: { titulo: string; alCerrar: ()
           </Button>
         </div>
         {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** Modo personal: pasar la pieza a cualquier estado. */
+function ElegirEstado({ actual, ocupado, alElegir, alCerrar }: { actual: Estado; ocupado: boolean; alElegir: (e: Estado) => void; alCerrar: () => void }) {
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label="Cambiar estado" className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/60 p-3 sm:items-center" onClick={alCerrar}>
+      <div className="w-full max-w-sm space-y-4 rounded-3xl bg-white p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="space-y-1">
+          <h3 className="font-headline text-lg font-extrabold">Cambiar estado</h3>
+          <p className="text-sm text-muted-foreground">No escribe nada en las correcciones.</p>
+        </div>
+        <div className="grid gap-2">
+          {ESTADOS.map((e) => (
+            <button
+              key={e}
+              type="button"
+              disabled={ocupado}
+              onClick={() => alElegir(e)}
+              aria-current={e === actual}
+              className={cn('flex h-12 items-center justify-between rounded-2xl border-2 px-2 transition disabled:opacity-50', e === actual ? 'border-foreground' : 'border-transparent hover:bg-muted')}
+            >
+              <MarcaEstado estado={e} className="rounded-full px-3 py-1 text-sm" />
+              {e === actual && <span className="pr-2 text-xs font-semibold text-muted-foreground">Ahora</span>}
+            </button>
+          ))}
+          <Button variant="ghost" className="h-11" disabled={ocupado} onClick={alCerrar}>
+            Cancelar
+          </Button>
+        </div>
       </div>
     </div>,
     document.body,
