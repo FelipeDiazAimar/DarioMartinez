@@ -634,7 +634,7 @@ export function Detalle({ piezas, actual, revisiones, clave, responder, alGuarda
       )}
       {decidiendo && (
         <Decidir
-          estado={revision.estado === 'desaprobado' ? 'desaprobado' : 'aprobado'}
+          estado={revision.estado === 'desaprobado' ? 'desaprobado' : revision.estado === 'publicada' ? 'publicada' : 'aprobado'}
           ocupado={guardando}
           alElegir={(d) => enviar(d)}
           alCerrar={() => setDecidiendo(false)}
@@ -745,9 +745,9 @@ function Borrar({ titulo, clave, id, alBorrar, alCerrar }: { titulo: string; cla
   );
 }
 
-/** Una aprobada o desaprobada no cambia sola: se elige acá, con dos botones grandes. */
-function Decidir({ estado, ocupado, alElegir, alCerrar }: { estado: 'aprobado' | 'desaprobado'; ocupado: boolean; alElegir: (d: Decision) => void; alCerrar: () => void }) {
-  const nombre = estado === 'aprobado' ? 'aprobada' : 'desaprobada';
+/** Una aprobada, desaprobada o publicada no cambia sola: se elige acá, con dos botones grandes. */
+function Decidir({ estado, ocupado, alElegir, alCerrar }: { estado: 'aprobado' | 'desaprobado' | 'publicada'; ocupado: boolean; alElegir: (d: Decision) => void; alCerrar: () => void }) {
+  const nombre = estado === 'aprobado' ? 'aprobada' : estado === 'desaprobado' ? 'desaprobada' : 'publicada';
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label="Qué pasa con la pieza" className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/60 p-3 sm:items-center">
       <div className="w-full max-w-sm space-y-4 rounded-3xl bg-white p-5 shadow-2xl">
@@ -757,11 +757,18 @@ function Decidir({ estado, ocupado, alElegir, alCerrar }: { estado: 'aprobado' |
         </div>
         <div className="grid gap-2">
           <Button
-            className={cn('h-12 justify-start gap-2 text-base', estado === 'aprobado' ? 'bg-green-700 text-white hover:bg-green-800' : 'bg-red-600 text-white hover:bg-red-700')}
+            className={cn(
+              'h-12 justify-start gap-2 text-base text-white',
+              estado === 'aprobado'
+                ? 'bg-green-700 hover:bg-green-800'
+                : estado === 'publicada'
+                  ? 'bg-purple-700 hover:bg-purple-800'
+                  : 'bg-red-600 hover:bg-red-700',
+            )}
             disabled={ocupado}
             onClick={() => alElegir('mantener')}
           >
-            {estado === 'aprobado' ? <CheckCircle2 className="h-5 w-5" /> : <ThumbsDown className="h-5 w-5" />}
+            {estado === 'desaprobado' ? <ThumbsDown className="h-5 w-5" /> : <CheckCircle2 className="h-5 w-5" />}
             Sigue {nombre}
           </Button>
           <Button className="h-12 justify-start gap-2 bg-blue-700 text-base text-white hover:bg-blue-800" disabled={ocupado} onClick={() => alElegir('corregir')}>

@@ -46,11 +46,13 @@ export async function imprimir(pieza: Pieza, textos: Revision['textos'], clave: 
   hojas.setAttribute('aria-hidden', 'true');
   hojas.style.cssText = `position:fixed;left:-10000px;top:0;width:${HOJA.ancho}px;height:${HOJA.alto}px;border:0`;
   hojas.srcdoc = `<!doctype html><title>${pieza.titulo.replace(/[<&]/g, '')}</title><style>
-    @page{size:A4 portrait;margin:0}html,body{margin:0}
-    div.hoja{width:${HOJA.ancho}px;height:${HOJA.alto - 2}px;display:flex;align-items:center;justify-content:center;overflow:hidden;break-after:page}
-    div.hoja:last-child{break-after:auto}
+    @page{size:A4 portrait;margin:0}
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box}
+    html,body{margin:0;padding:0;background:#fff}
+    div.hoja{width:${HOJA.ancho}px;height:${HOJA.alto - 2}px;display:flex;align-items:center;justify-content:center;overflow:hidden;break-after:page;page-break-after:always}
+    div.hoja:last-child{break-after:auto;page-break-after:auto}
     div.caja{position:relative;overflow:hidden}
-    iframe{position:absolute;left:0;top:0;border:0;transform-origin:top left}
+    iframe{position:absolute;left:0;top:0;border:0;transform-origin:top left;display:block}
   </style>`;
   const listo = cargado(hojas);
   document.body.appendChild(hojas);
@@ -66,17 +68,31 @@ export async function imprimir(pieza: Pieza, textos: Revision['textos'], clave: 
       caja.className = 'caja';
       caja.style.cssText = `width:${lamina.ancho * k}px;height:${lamina.alto * k}px`;
       const marco = doc.createElement('iframe');
-      marco.style.cssText = `width:${lamina.ancho}px;height:${lamina.alto}px;transform:scale(${k})`;
+      marco.setAttribute('scrolling', 'no');
+      marco.style.cssText = `width:${lamina.ancho}px;height:${lamina.alto}px;transform:scale(${k});transform-origin:top left;border:0;display:block`;
       marco.srcdoc = htmls[i];
       const esperar = cargado(marco);
       caja.appendChild(marco);
       hoja.appendChild(caja);
       doc.body.appendChild(hoja);
       await esperar;
-      await marco.contentDocument!.fonts.ready;
+      const mdoc = marco.contentDocument!;
+      await mdoc.fonts.ready;
+      const imgs = Array.from(mdoc.querySelectorAll('img'));
+      await Promise.all(
+        imgs.map((img) =>
+          img.complete
+            ? img.decode?.().catch(() => {})
+            : new Promise<void>((ok) => {
+                img.addEventListener('load', () => ok(), { once: true });
+                img.addEventListener('error', () => ok(), { once: true });
+              }),
+        ),
+      );
     }),
   );
 
+  await new Promise((ok) => setTimeout(ok, 150));
   hojas.contentWindow!.focus();
   hojas.contentWindow!.print();
 }

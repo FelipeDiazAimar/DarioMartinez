@@ -1,4 +1,4 @@
-export const ESTADOS = ['pendiente', 'correcciones', 'aprobado', 'desaprobado'] as const;
+export const ESTADOS = ['pendiente', 'correcciones', 'aprobado', 'desaprobado', 'publicada'] as const;
 export type Estado = (typeof ESTADOS)[number];
 export type Tipo = 'publicacion' | 'historia' | 'video' | 'idea' | 'portada';
 

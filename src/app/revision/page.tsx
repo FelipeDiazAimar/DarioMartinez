@@ -34,6 +34,7 @@ const FILTRO_ESTADO: Record<Estado, string> = {
   correcciones: 'Con correcciones',
   aprobado: 'Aprobadas',
   desaprobado: 'Desaprobadas',
+  publicada: 'Publicadas',
 };
 const FILTRO_TIPO: Record<Tipo, string> = {
   publicacion: 'Publicaciones',

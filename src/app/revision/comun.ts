@@ -5,10 +5,11 @@ export const NOMBRE_ESTADO: Record<Estado, string> = {
   correcciones: 'Con correcciones',
   aprobado: 'Aprobada',
   desaprobado: 'Desaprobada',
+  publicada: 'Publicada',
 };
 
 /** Primero lo que falta revisar. */
-export const ORDEN_ESTADO: Record<Estado, number> = { pendiente: 0, correcciones: 1, desaprobado: 2, aprobado: 3 };
+export const ORDEN_ESTADO: Record<Estado, number> = { pendiente: 0, correcciones: 1, desaprobado: 2, aprobado: 3, publicada: 4 };
 
 /** Franja de la tarjeta (fondo lleno) y borde, para ver el estado de un vistazo. */
 export const COLOR_ESTADO: Record<Estado, string> = {
@@ -16,6 +17,7 @@ export const COLOR_ESTADO: Record<Estado, string> = {
   correcciones: 'bg-blue-700 text-white',
   aprobado: 'bg-green-700 text-white',
   desaprobado: 'bg-red-600 text-white',
+  publicada: 'bg-purple-700 text-white',
 };
 
 export const BORDE_ESTADO: Record<Estado, string> = {
@@ -23,6 +25,7 @@ export const BORDE_ESTADO: Record<Estado, string> = {
   correcciones: 'border-blue-700',
   aprobado: 'border-green-700',
   desaprobado: 'border-red-600',
+  publicada: 'border-purple-700',
 };
 
 export const NOMBRE_TIPO: Record<Tipo, string> = { publicacion: 'Publicación', historia: 'Historia', video: 'Video', idea: 'Idea', portada: 'Portada web' };
@@ -76,16 +79,29 @@ export function resumenHilo(revision: Revision) {
 
 const descargas = new Map<string, Promise<string>>();
 
-/** HTML de una lámina (se pide una sola vez por visita). */
+/** HTML de una lámina (se pide una sola vez por visita, con reintentos automáticos ante fallos transitorios). */
 export function pedirHtml(lamina: Lamina, clave: string) {
   const ruta = lamina.html!;
   let pedido = descargas.get(ruta);
   if (!pedido) {
-    pedido = fetch(`/api/revision/lamina?id=${encodeURIComponent(lamina.id)}`, { headers: { 'x-revision-clave': clave } }).then(async (r) => {
-      const datos = await r.json();
-      if (!r.ok) throw new Error(datos.error);
-      return datos.html as string;
-    });
+    const descargar = async (): Promise<string> => {
+      let ultimoError: unknown;
+      for (let intento = 0; intento < 3; intento++) {
+        try {
+          const r = await fetch(`/api/revision/lamina?id=${encodeURIComponent(lamina.id)}`, {
+            headers: { 'x-revision-clave': clave },
+          });
+          const datos = await r.json();
+          if (!r.ok) throw new Error(datos.error || 'No se pudo abrir la pieza.');
+          return datos.html as string;
+        } catch (err) {
+          ultimoError = err;
+          if (intento < 2) await new Promise((ok) => setTimeout(ok, 400 * (intento + 1)));
+        }
+      }
+      throw ultimoError;
+    };
+    pedido = descargar();
     pedido.catch(() => descargas.delete(ruta));
     descargas.set(ruta, pedido);
   }

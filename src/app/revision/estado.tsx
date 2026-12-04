@@ -1,9 +1,9 @@
-import { Check, Clock, PencilLine, X } from 'lucide-react';
+import { Check, Clock, PencilLine, Send, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Estado } from '@/lib/revision-tipos';
 import { COLOR_ESTADO, NOMBRE_ESTADO } from './comun';
 
-const ICONO: Record<Estado, typeof Check> = { pendiente: Clock, correcciones: PencilLine, aprobado: Check, desaprobado: X };
+const ICONO: Record<Estado, typeof Check> = { pendiente: Clock, correcciones: PencilLine, aprobado: Check, desaprobado: X, publicada: Send };
 
 export function MarcaEstado({ estado, className }: { estado: Estado; className?: string }) {
   const Icono = ICONO[estado];

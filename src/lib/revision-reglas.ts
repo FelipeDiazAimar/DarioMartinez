@@ -2,8 +2,8 @@
 // y en el navegador (que solo anticipa lo que va a pasar para decirlo en el botón).
 import type { Comentario, Decision, Estado } from '@/lib/revision-tipos';
 
-/** Las aprobadas y desaprobadas no cambian solas: hay que elegir en la ventana. */
-export const pideDecision = (estado: Estado) => estado === 'aprobado' || estado === 'desaprobado';
+/** Las aprobadas, desaprobadas y publicadas no cambian solas: hay que elegir en la ventana. */
+export const pideDecision = (estado: Estado) => estado === 'aprobado' || estado === 'desaprobado' || estado === 'publicada';
 
 /**
  * Estado después de una corrección (texto en el hilo o cambio de textos/descripción).
