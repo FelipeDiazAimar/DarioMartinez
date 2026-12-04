@@ -600,6 +600,14 @@ export default function RevisionPage() {
           responder={responder}
           alGuardar={(id, revision) => setRevisiones((antes) => ({ ...antes, [id]: revision }))}
           alIr={setAbierta}
+          alBorrar={(id) => {
+            // Queda abierta la siguiente del recorrido (o la anterior si era la última).
+            const quedan = recorrido.filter((r) => r !== id && todas.some((p) => p.id === r));
+            const i = recorrido.indexOf(id);
+            const siguiente = recorrido.slice(i + 1).find((r) => quedan.includes(r)) ?? recorrido.slice(0, i).reverse().find((r) => quedan.includes(r)) ?? null;
+            setPiezas((antes) => antes && antes.filter((p) => p.id !== id));
+            setAbierta(siguiente);
+          }}
         />
       )}
     </div>

@@ -7,6 +7,7 @@ import {
   huellaDispositivo,
   leerPiezas,
   leerRevision,
+  mandarAPapelera,
   paraNavegador,
   puedeAprobar,
   puedeResponder,
@@ -42,6 +43,21 @@ const nuevoId = () => `c-${Date.now().toString(36)}-${randomBytes(3).toString('h
 /** La versión anterior de la página mandaba PUT: avisar que hay que recargar. */
 export function PUT() {
   return error('Hay una versión nueva de esta página. Recargala para seguir (lo que escribiste no se guardó).', 409, { recargar: true });
+}
+
+/** Borra una pieza (va a la papelera del almacén). Solo con el PIN de respuestas. */
+export async function DELETE(request: Request) {
+  if (!puedeResponder(request)) return error('No tenés permiso para borrar piezas desde este dispositivo.', 403);
+  const id = new URL(request.url).searchParams.get('id') ?? '';
+  if (!/^[\w.-]{1,100}$/.test(id)) return error('Pieza no válida.', 400);
+  try {
+    if (!(await leerPiezas()).some((p) => p.id === id)) return error('Esa pieza ya no está.', 404);
+    await mandarAPapelera(id);
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    console.error('[revision] no se pudo borrar', e);
+    return error('No se pudo borrar. Probá de nuevo.', 500);
+  }
 }
 
 /** Guarda lo que se hizo en una pieza. Las reglas de estado se deciden acá, no en el navegador. */

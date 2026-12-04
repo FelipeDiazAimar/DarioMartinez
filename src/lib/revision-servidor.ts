@@ -150,10 +150,26 @@ export async function guardarAporte(pieza: Pieza) {
   if (error) throw error;
 }
 
-/** Los aportes del grupo y las piezas producidas. */
+/** Ids de las piezas borradas desde la web: siguen guardadas, solo dejan de verse. */
+async function leerPapelera(): Promise<Set<string>> {
+  const { data, error } = await almacen().list('papelera', { limit: 1000 });
+  if (error) throw error;
+  return new Set((data ?? []).map((a) => a.name).filter((n) => n.endsWith('.json')).map((n) => n.slice(0, -5)));
+}
+
+/** Borrar = mandar a la papelera. Para recuperarla, se borra papelera/<id>.json (o se vuelve a subir). */
+export async function mandarAPapelera(id: string) {
+  const { error } = await almacen().upload(`papelera/${id}.json`, JSON.stringify({ id, fecha: new Date().toISOString() }), {
+    contentType: 'application/json',
+    upsert: true,
+  });
+  if (error) throw error;
+}
+
+/** Los aportes del grupo y las piezas producidas, sin las borradas. */
 export async function leerPiezas(): Promise<Pieza[]> {
-  const [aportes, catalogo] = await Promise.all([leerAportes(), leerCatalogo()]);
-  return [...aportes, ...catalogo];
+  const [aportes, catalogo, papelera] = await Promise.all([leerAportes(), leerCatalogo(), leerPapelera()]);
+  return [...aportes, ...catalogo].filter((p) => !papelera.has(p.id));
 }
 
 /** Estados guardados. Las piezas sin archivo están pendientes. */

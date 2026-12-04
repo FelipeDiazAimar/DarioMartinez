@@ -15,6 +15,7 @@ import {
   RotateCcw,
   Send,
   ThumbsDown,
+  Trash2,
   Undo2,
   X,
 } from 'lucide-react';
@@ -53,6 +54,8 @@ type Props = {
   responder: boolean;
   alGuardar: (id: string, revision: Revision) => void;
   alIr: (id: string | null) => void;
+  /** Ya se borró en el servidor: sacarla de la lista. */
+  alBorrar: (id: string) => void;
 };
 
 const trabajoInicial = (pieza: DatosPieza, revision: Revision): Trabajo => ({
@@ -71,7 +74,7 @@ const contenidoDistinto = (pieza: DatosPieza, trabajo: Trabajo, revision: Revisi
 const difiere = (pieza: DatosPieza, trabajo: Trabajo, revision: Revision) => trabajo.mensaje.trim() !== '' || contenidoDistinto(pieza, trabajo, revision);
 
 /** Vista de acotaciones: todo a la vista, debajo del encabezado del sitio y sin desplazarse hacia abajo. */
-export function Detalle({ piezas, actual, revisiones, clave, responder, alGuardar, alIr }: Props) {
+export function Detalle({ piezas, actual, revisiones, clave, responder, alGuardar, alIr, alBorrar }: Props) {
   const [escritorio] = useState(() => window.matchMedia(ESCRITORIO).matches);
   const posicion = Math.max(0, piezas.findIndex((p) => p.id === actual));
   const pieza = piezas[posicion];
@@ -91,6 +94,7 @@ export function Detalle({ piezas, actual, revisiones, clave, responder, alGuarda
   const [esAdmin, setEsAdmin] = useState(false);
   const [pin, setPin] = useState<{ accion: 'aprobar' | 'desaprobar'; error: string } | null>(null);
   const [decidiendo, setDecidiendo] = useState(false);
+  const [borrando, setBorrando] = useState<string | null>(null);
   const [hilo, setHilo] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState<(Aviso & { id: string }) | null>(null);
@@ -351,6 +355,18 @@ export function Detalle({ piezas, actual, revisiones, clave, responder, alGuarda
           <MarcaEstado estado={revision.estado} className="rounded-full px-3 py-1 text-sm" />
           <span className="min-w-0 flex-1 truncate pl-1 text-sm text-muted-foreground max-sm:invisible">{pieza.aporte?.autor ? `${NOMBRE_TIPO[pieza.tipo]} de ${pieza.aporte.autor}` : NOMBRE_TIPO[pieza.tipo]}</span>
           <span className="shrink-0 text-sm tabular-nums text-muted-foreground">{posicion + 1} de {piezas.length}</span>
+          {responder && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Borrar pieza"
+              title="Borrar pieza"
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => setBorrando(pieza.id)}
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          )}
           {imprimible && (
             <Button
               variant="outline"
@@ -566,6 +582,18 @@ export function Detalle({ piezas, actual, revisiones, clave, responder, alGuarda
         <EditorMovil titulo={nombreDescripcion} maximo={4000} valor={descripcion} alCambiar={(v) => cambiar({ descripcion: v }, 'descripcion')} alCerrar={() => setEditando(null)} />
       )}
 
+      {borrando === pieza.id && (
+        <Borrar
+          titulo={pieza.titulo}
+          clave={clave}
+          id={pieza.id}
+          alCerrar={() => setBorrando(null)}
+          alBorrar={() => {
+            setBorrando(null);
+            alBorrar(pieza.id);
+          }}
+        />
+      )}
       {decidiendo && (
         <Decidir
           estado={revision.estado === 'desaprobado' ? 'desaprobado' : 'aprobado'}
@@ -604,6 +632,47 @@ function HojaHilo({ titulo, alCerrar, children }: { titulo: string; alCerrar: ()
         </Button>
       </div>
       {children}
+    </div>,
+    document.body,
+  );
+}
+
+/** Confirmación para borrar: la pieza deja de verse para todos (queda guardada en la papelera del almacén). */
+function Borrar({ titulo, clave, id, alBorrar, alCerrar }: { titulo: string; clave: string; id: string; alBorrar: () => void; alCerrar: () => void }) {
+  const [ocupado, setOcupado] = useState(false);
+  const [falla, setFalla] = useState('');
+  const confirmar = async () => {
+    setOcupado(true);
+    setFalla('');
+    try {
+      const r = await fetch(`/api/revision/pieza?id=${encodeURIComponent(id)}`, { method: 'DELETE', headers: encabezados(clave) });
+      const datos = await r.json().catch(() => ({}));
+      if (!r.ok && r.status !== 404) throw new Error(datos.error);
+      alBorrar();
+    } catch (e) {
+      setFalla(e instanceof Error && e.message ? e.message : 'No se pudo borrar. Probá de nuevo.');
+      setOcupado(false);
+    }
+  };
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label="Borrar pieza" className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/60 p-3 sm:items-center">
+      <div className="w-full max-w-sm space-y-4 rounded-3xl bg-white p-5 shadow-2xl">
+        <div className="space-y-1">
+          <h3 className="font-headline text-lg font-extrabold">¿Borrar esta pieza?</h3>
+          <p className="text-sm font-medium">{titulo}</p>
+          <p className="text-sm text-muted-foreground">Deja de verse para todos, con sus correcciones.</p>
+          {falla && <p className="text-sm font-semibold text-destructive">{falla}</p>}
+        </div>
+        <div className="grid gap-2">
+          <Button className="h-12 gap-2 bg-red-600 text-base text-white hover:bg-red-700" disabled={ocupado} onClick={confirmar}>
+            {ocupado ? <Loader2 className="h-5 w-5 animate-spin" /> : <Trash2 className="h-5 w-5" />}
+            Borrar
+          </Button>
+          <Button variant="ghost" className="h-11" disabled={ocupado} onClick={alCerrar}>
+            Cancelar
+          </Button>
+        </div>
+      </div>
     </div>,
     document.body,
   );
