@@ -27,6 +27,7 @@ import { REVISION_VACIA, type Decision, type Pieza as DatosPieza, type Revision 
 import { Carrete } from './carrete';
 import { Comparar } from './comparar';
 import { NOMBRE_ESTADO, NOMBRE_TIPO, encabezados, resumenHilo } from './comun';
+import { BotonDictado } from './dictado';
 import { EditorMovil, useVentanaVisible } from './editor-movil';
 import { MarcaEstado } from './estado';
 import { Hilo } from './hilo';
@@ -310,16 +311,26 @@ export function Detalle({ piezas, actual, revisiones, clave, responder, alGuarda
           className="h-10 w-full rounded-md border border-input bg-background px-3 text-base lg:h-9 lg:text-sm"
         />
       )}
-      <Textarea
-        value={mensaje}
-        maxLength={4000}
-        rows={grande ? 4 : 3}
-        onChange={(e) => cambiar({ mensaje: e.target.value }, 'mensaje')}
-        placeholder={responder ? 'Escribí una respuesta…' : 'Escribí qué hay que corregir…'}
-        aria-label={responder ? 'Respuesta' : 'Corrección'}
-        // 16 px en el celular: con menos, iPhone acerca la pantalla al escribir.
-        className="resize-none text-base lg:text-sm"
-      />
+      <div className="relative">
+        <Textarea
+          value={mensaje}
+          maxLength={4000}
+          rows={grande ? 4 : 3}
+          onChange={(e) => cambiar({ mensaje: e.target.value }, 'mensaje')}
+          placeholder={responder ? 'Escribí una respuesta…' : 'Escribí qué hay que corregir…'}
+          aria-label={responder ? 'Respuesta' : 'Corrección'}
+          // 16 px en el celular: con menos, iPhone acerca la pantalla al escribir.
+          className="resize-none pr-11 text-base lg:text-sm"
+        />
+        <BotonDictado
+          key={pieza.id}
+          valor={mensaje}
+          alCambiar={(texto) => cambiar({ mensaje: texto }, 'mensaje')}
+          alError={(texto) => avisar({ texto, mal: true })}
+          disabled={guardando}
+          className="absolute right-1.5 top-1.5"
+        />
+      </div>
     </div>
   );
 
@@ -452,7 +463,7 @@ export function Detalle({ piezas, actual, revisiones, clave, responder, alGuarda
       </div>
 
       <div className="flex min-h-0 flex-col gap-2 border-t bg-white p-3 lg:gap-3 lg:border-l lg:border-t-0 lg:p-4">
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
           <Button variant="outline" size="sm" className="gap-1.5 px-1.5" disabled={!historial.length} onClick={deshacer}>
             <Undo2 className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">Deshacer</span>
@@ -464,7 +475,7 @@ export function Detalle({ piezas, actual, revisiones, clave, responder, alGuarda
           <Button
             variant={comparacion ? 'default' : 'outline'}
             size="sm"
-            className="gap-1.5 px-1.5"
+            className="hidden gap-1.5 px-1.5 lg:inline-flex"
             aria-pressed={comparacion}
             disabled={!comparacion && !distintaDelOriginal}
             title={distintaDelOriginal ? 'Ver el original al lado de tu copia' : 'Se activa cuando cambies algo'}
