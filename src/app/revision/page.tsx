@@ -578,7 +578,7 @@ export default function RevisionPage() {
       )}
 
       {acceso === 'pin' && (
-        <TecladoPin titulo="Respuestas" digitos={6} ocupado={accesoOcupado} error={accesoError} alCompletar={activarRespuestas} alCerrar={() => setAcceso(null)} />
+        <TecladoPin titulo="Respuestas" digitos={7} ocupado={accesoOcupado} error={accesoError} alCompletar={activarRespuestas} alCerrar={() => setAcceso(null)} />
       )}
       {acceso === 'activo' && (
         <div role="dialog" aria-modal="true" aria-label="Respuestas" className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4" onClick={() => setAcceso(null)}>
