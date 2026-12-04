@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { ARCHIVOS_MAXIMOS, FORMATOS_APORTE, PESO_MAXIMO, TIPOS_APORTE, type TipoAporte } from '@/lib/revision-tipos';
+import { BotonDictado } from './dictado';
 
 const AUTOR_GUARDADO = 'dm-revision-autor';
 
@@ -161,10 +162,26 @@ export function Cargar({ clave, alCerrar, alTerminar }: { clave: string; alCerra
           </label>
         )}
 
-        <label className="flex flex-col gap-1 text-sm font-semibold">
-          {OPCIONES[tipo].texto}
-          <Textarea value={texto} maxLength={4000} rows={tipo === 'idea' ? 8 : 4} onChange={(e) => setTexto(e.target.value)} className="text-base font-normal" />
-        </label>
+        <div className="flex flex-col gap-1 text-sm font-semibold">
+          <label htmlFor="cargar-texto">{OPCIONES[tipo].texto}</label>
+          <div className="relative">
+            <Textarea
+              id="cargar-texto"
+              value={texto}
+              maxLength={4000}
+              rows={tipo === 'idea' ? 8 : 4}
+              onChange={(e) => setTexto(e.target.value)}
+              className="pr-11 text-base font-normal"
+            />
+            <BotonDictado
+              valor={texto}
+              alCambiar={setTexto}
+              alError={setError}
+              disabled={avance !== null}
+              className="absolute right-1.5 top-1.5"
+            />
+          </div>
+        </div>
 
         <Input aria-label="Tu nombre (opcional)" placeholder="Tu nombre (opcional)" value={autor} maxLength={60} onChange={(e) => setAutor(e.target.value)} />
 

@@ -551,11 +551,22 @@ export function Detalle({ piezas, actual, revisiones, clave, responder, alGuarda
 
       {hilo && (
         <HojaHilo titulo={pieza.titulo} alCerrar={() => setHilo(false)}>
-          <Hilo {...hiloProps} className="min-h-0 flex-1 p-3" />
+          {revision.comentarios.length > 0 && <Hilo {...hiloProps} className="min-h-0 flex-1 p-3" />}
           <div className="space-y-2 border-t bg-white p-3">
-            {redactor(true)}
+            {redactor(false)}
             {lineaEstado}
-            {botonEnviar('h-12 w-full text-base')}
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                variant="outline"
+                className="h-11 gap-1.5 border-rose-200 px-2 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                disabled={guardando}
+                onClick={() => aprobarODesaprobar('desaprobar')}
+              >
+                <ThumbsDown className="h-4 w-4 shrink-0" />
+                <span className="truncate">Desaprobar</span>
+              </Button>
+              {botonEnviar('h-11 w-full text-sm')}
+            </div>
           </div>
         </HojaHilo>
       )}
@@ -611,21 +622,28 @@ export function Detalle({ piezas, actual, revisiones, clave, responder, alGuarda
   );
 }
 
-/** Hoja a pantalla completa para el hilo en el celular; se acomoda al teclado. */
+/** Panel inferior para el hilo y las notas en el celular; deja visible la publicación arriba y se acomoda al teclado. */
 function HojaHilo({ titulo, alCerrar, children }: { titulo: string; alCerrar: () => void; children: React.ReactNode }) {
   const caja = useVentanaVisible();
   return createPortal(
-    <div role="dialog" aria-label={`Correcciones de ${titulo}`} className="fixed inset-x-0 z-[60] flex flex-col bg-slate-50" style={caja ? { top: caja.top, height: caja.alto } : { top: 0, bottom: 0 }}>
-      <div className="flex items-center gap-2 border-b bg-white px-3 py-2">
-        <div className="min-w-0 flex-1">
-          <h3 className="font-semibold">Correcciones</h3>
-          <p className="truncate text-xs text-muted-foreground">{titulo}</p>
+    <div
+      role="dialog"
+      aria-label={`Correcciones de ${titulo}`}
+      className="pointer-events-none fixed inset-x-0 z-[60] flex flex-col justify-end"
+      style={caja ? { top: caja.top, height: caja.alto } : { top: 0, bottom: 0 }}
+    >
+      <div className="pointer-events-auto flex max-h-[60%] flex-col overflow-hidden rounded-t-2xl border-t bg-slate-50 shadow-[0_-12px_32px_rgba(15,23,42,0.18)]">
+        <div className="flex items-center gap-2 border-b bg-white px-3 py-2">
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm font-semibold">Correcciones</h3>
+            <p className="truncate text-xs text-muted-foreground">{titulo}</p>
+          </div>
+          <Button size="sm" variant="outline" onClick={alCerrar}>
+            Cerrar
+          </Button>
         </div>
-        <Button size="sm" variant="outline" onClick={alCerrar}>
-          Volver
-        </Button>
+        {children}
       </div>
-      {children}
     </div>,
     document.body,
   );
