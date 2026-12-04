@@ -33,9 +33,9 @@ import { MarcaEstado } from './estado';
 import { Hilo } from './hilo';
 import { imprimir } from './imprimir';
 import { Pieza } from './lamina';
-import { TecladoPin } from './teclado-pin';
 
 const AUTOR_GUARDADO = 'dm-revision-autor';
+const MINIMO_DESAPROBAR = 10;
 // PC con mouse: se escribe sobre la pieza. El resto (celular, tableta) usa el campo grande.
 const ESCRITORIO = '(min-width: 1024px) and (pointer: fine)';
 
@@ -92,8 +92,6 @@ export function Detalle({ piezas, actual, revisiones, clave, responder, alGuarda
   // Pieza que se está comparando con su original.
   const [comparando, setComparando] = useState<string | null>(null);
   const [autor, setAutor] = useState('');
-  const [esAdmin, setEsAdmin] = useState(false);
-  const [pin, setPin] = useState<{ accion: 'aprobar' | 'desaprobar'; error: string } | null>(null);
   const [decidiendo, setDecidiendo] = useState(false);
   const [borrando, setBorrando] = useState<string | null>(null);
   const [hilo, setHilo] = useState(false);
@@ -154,7 +152,6 @@ export function Detalle({ piezas, actual, revisiones, clave, responder, alGuarda
     document.body.style.overflow = 'hidden';
     try {
       setAutor(localStorage.getItem(AUTOR_GUARDADO) ?? '');
-      setEsAdmin(sessionStorage.getItem('isAdminAuthenticated') === 'true' || localStorage.getItem('isAdminAuthenticated') === 'true');
     } catch {}
     return () => {
       document.body.style.overflow = '';
@@ -175,20 +172,16 @@ export function Detalle({ piezas, actual, revisiones, clave, responder, alGuarda
   };
 
   /** Llama al servidor. Devuelve la revisión nueva, o null si algo salió mal (ya avisado). */
-  async function llamar(cuerpo: Record<string, unknown>, pinUsado?: string): Promise<Revision | null> {
+  async function llamar(cuerpo: Record<string, unknown>): Promise<Revision | null> {
     setGuardando(true);
     avisar(null);
     try {
       const respuesta = await fetch('/api/revision/pieza', {
         method: 'POST',
-        headers: encabezados(clave, { 'Content-Type': 'application/json', ...(pinUsado && { 'x-revision-pin': pinUsado }) }),
+        headers: encabezados(clave, { 'Content-Type': 'application/json' }),
         body: JSON.stringify({ id: pieza.id, ...cuerpo }),
       });
       const datos = await respuesta.json();
-      if (respuesta.status === 403 && datos?.requierePin) {
-        setPin((p) => p && { ...p, error: datos.error || 'PIN incorrecto. Probá de nuevo.' });
-        return null;
-      }
       if (respuesta.status === 409 && datos?.requiereDecision) {
         alGuardar(pieza.id, { ...revision, estado: datos.estado });
         setDecidiendo(true);
@@ -254,16 +247,17 @@ export function Detalle({ piezas, actual, revisiones, clave, responder, alGuarda
     avisar({ texto: r.estado === 'correcciones' ? 'Enviado. La pieza quedó «Con correcciones».' : `Enviado. La pieza sigue «${NOMBRE_ESTADO[r.estado]}».` });
   }
 
-  async function aprobarODesaprobar(accion: 'aprobar' | 'desaprobar', pinUsado?: string) {
-    if (!esAdmin && !pinUsado) {
-      setPin({ accion, error: '' });
+  async function aprobarODesaprobar(accion: 'aprobar' | 'desaprobar') {
+    if (accion === 'desaprobar' && mensaje.trim().length < MINIMO_DESAPROBAR) {
+      avisar({ texto: `Escribí una nota de al menos ${MINIMO_DESAPROBAR} caracteres para desaprobar.`, mal: true });
+      if (!escritorio) setHilo(true);
       return;
     }
     recordarAutor();
-    const r = await llamar({ accion, texto: mensaje, ...contenido() }, pinUsado);
+    const r = await llamar({ accion, texto: mensaje, ...contenido() });
     if (!r) return;
-    setPin(null);
     limpiar(r, true);
+    setHilo(false);
     avisar({ texto: accion === 'aprobar' ? 'Aprobada.' : 'Desaprobada.' });
   }
 
@@ -611,17 +605,6 @@ export function Detalle({ piezas, actual, revisiones, clave, responder, alGuarda
           ocupado={guardando}
           alElegir={(d) => enviar(d)}
           alCerrar={() => setDecidiendo(false)}
-        />
-      )}
-
-      {pin && (
-        <TecladoPin
-          titulo={pin.accion === 'aprobar' ? 'Confirmar aprobación' : 'Confirmar desaprobación'}
-          digitos={4}
-          ocupado={guardando}
-          error={pin.error}
-          alCompletar={(valor) => aprobarODesaprobar(pin.accion, valor)}
-          alCerrar={() => setPin(null)}
         />
       )}
     </section>

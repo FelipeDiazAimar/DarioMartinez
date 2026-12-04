@@ -101,11 +101,12 @@ export function BotonDictado({ valor, alCambiar, alError, disabled, className }:
     baseRef.current = valor;
 
     rec.onresult = (event) => {
-      let dictado = '';
+      const partes: string[] = [];
       for (let i = 0; i < event.results.length; i++) {
-        dictado += event.results[i][0]?.transcript ?? '';
+        const texto = (event.results[i][0]?.transcript ?? '').trim();
+        if (texto) partes.push(texto);
       }
-      const limpio = dictado.trim();
+      const limpio = partes.join(' ');
       if (!limpio) return;
       const base = baseRef.current;
       const separador = base && !/\s$/.test(base) ? ' ' : '';
@@ -149,10 +150,10 @@ export function BotonDictado({ valor, alCambiar, alError, disabled, className }:
       aria-label={escuchando ? 'Detener dictado por voz' : 'Dictar por voz'}
       title={escuchando ? 'Detener dictado' : 'Dictar por voz'}
       className={cn(
-        'inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
+        'inline-flex h-8 w-8 items-center justify-center rounded-md shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
         escuchando
           ? 'animate-pulse bg-red-600 text-white hover:bg-red-700'
-          : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+          : 'bg-primary text-white hover:bg-primary/90',
         className,
       )}
     >

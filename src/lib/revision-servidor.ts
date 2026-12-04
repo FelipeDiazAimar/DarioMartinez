@@ -79,15 +79,26 @@ export function paraNavegador(revision: Revision, request: Request): Revision {
   };
 }
 
+let clienteAlmacen: ReturnType<ReturnType<typeof createClient>['storage']['from']> | null = null;
+
 export function almacen() {
+  if (clienteAlmacen) return clienteAlmacen;
   const url = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error('Faltan SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY.');
-  return createClient(url, key, {
+  clienteAlmacen = createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) },
   }).storage.from(BUCKET);
+  return clienteAlmacen;
 }
+
+// Cachés en memoria para archivos inmutables (aportes, versiones de estado, catálogos y láminas HTML).
+const cacheCatalogos = new Map<string, Pieza[]>();
+const cacheAportes = new Map<string, Pieza>();
+const cacheRevisiones = new Map<string, Revision>();
+const cacheHtml = new Map<string, string>();
+let ultimoCatalogo: { nombre: string; expira: number } | null = null;
 
 export async function leerTexto(ruta: string) {
   const { data, error } = await almacen().download(ruta);
@@ -95,11 +106,30 @@ export async function leerTexto(ruta: string) {
   return data.text();
 }
 
+export async function leerHtml(ruta: string): Promise<string> {
+  const enCache = cacheHtml.get(ruta);
+  if (enCache !== undefined) return enCache;
+  const html = await leerTexto(ruta);
+  if (cacheHtml.size > 200) cacheHtml.clear();
+  cacheHtml.set(ruta, html);
+  return html;
+}
+
 export async function leerCatalogo(): Promise<Pieza[]> {
-  const { data, error } = await almacen().list('catalogo', { limit: 1, sortBy: { column: 'name', order: 'desc' } });
-  if (error) throw error;
-  if (!data?.length) throw new Error('No hay catálogo cargado.');
-  return JSON.parse(await leerTexto(`catalogo/${data[0].name}`)).piezas;
+  const ahora = Date.now();
+  let nombre = ultimoCatalogo && ultimoCatalogo.expira > ahora ? ultimoCatalogo.nombre : null;
+  if (!nombre) {
+    const { data, error } = await almacen().list('catalogo', { limit: 1, sortBy: { column: 'name', order: 'desc' } });
+    if (error) throw error;
+    if (!data?.length) throw new Error('No hay catálogo cargado.');
+    nombre = data[0].name;
+    ultimoCatalogo = { nombre, expira: ahora + 15_000 };
+  }
+  const enCache = cacheCatalogos.get(nombre);
+  if (enCache) return enCache;
+  const piezas = JSON.parse(await leerTexto(`catalogo/${nombre}`)).piezas as Pieza[];
+  cacheCatalogos.set(nombre, piezas);
+  return piezas;
 }
 
 // Cada guardado crea un archivo nuevo (estado/<id>__<momento>.json): el almacén cachea las
@@ -129,7 +159,12 @@ export function normalizar(crudo: Record<string, unknown>): Revision {
 }
 
 async function leerArchivo(nombre: string): Promise<Revision> {
-  return normalizar(JSON.parse(await leerTexto(`estado/${nombre}`)));
+  const enCache = cacheRevisiones.get(nombre);
+  if (enCache) return enCache;
+  const rev = normalizar(JSON.parse(await leerTexto(`estado/${nombre}`)));
+  if (cacheRevisiones.size > 500) cacheRevisiones.clear();
+  cacheRevisiones.set(nombre, rev);
+  return rev;
 }
 
 export async function leerRevision(id: string): Promise<Revision> {
@@ -142,7 +177,15 @@ async function leerAportes(): Promise<Pieza[]> {
   const { data, error } = await almacen().list('aportes', { limit: 1000 });
   if (error) throw error;
   const nombres = (data ?? []).map((a) => a.name).filter((n) => n.endsWith('.json')).sort().reverse();
-  return Promise.all(nombres.map(async (n) => JSON.parse(await leerTexto(`aportes/${n}`)) as Pieza));
+  return Promise.all(
+    nombres.map(async (n) => {
+      const enCache = cacheAportes.get(n);
+      if (enCache) return enCache;
+      const pieza = JSON.parse(await leerTexto(`aportes/${n}`)) as Pieza;
+      cacheAportes.set(n, pieza);
+      return pieza;
+    }),
+  );
 }
 
 export async function guardarAporte(pieza: Pieza) {

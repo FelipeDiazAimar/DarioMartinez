@@ -505,7 +505,7 @@ export default function RevisionPage() {
                         key={pieza.id}
                         data-id={pieza.id}
                         className={cn(
-                          'mb-3.5 inline-block w-full break-inside-avoid overflow-hidden rounded-2xl border-4 bg-white shadow-xs transition-all duration-300 ease-expo hover:-translate-y-1 hover:shadow-xl sm:mb-5',
+                          'mb-3.5 inline-block w-full break-inside-avoid overflow-hidden rounded-2xl border-4 bg-white shadow-xs transition-shadow duration-300 [@media(hover:hover)]:hover:shadow-xl sm:mb-5',
                           BORDE_ESTADO[revision.estado],
                         )}
                       >

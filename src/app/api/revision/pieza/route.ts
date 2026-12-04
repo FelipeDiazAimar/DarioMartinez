@@ -9,7 +9,6 @@ import {
   leerRevision,
   mandarAPapelera,
   paraNavegador,
-  puedeAprobar,
   puedeResponder,
 } from '@/lib/revision-servidor';
 import { estadoAlCorregir, estadoAlResolver, textoCambios } from '@/lib/revision-reglas';
@@ -68,9 +67,6 @@ export async function POST(request: Request) {
   if (!datos.success) return error('No se pudo guardar: datos incompletos o demasiado largos.', 400);
   const pedido = datos.data;
 
-  if ((pedido.accion === 'aprobar' || pedido.accion === 'desaprobar') && !puedeAprobar(request)) {
-    return error('PIN incorrecto. Solo la administración puede aprobar o desaprobar.', 403, { requierePin: true });
-  }
   if ((pedido.accion === 'responder' || pedido.accion === 'marcar') && !puedeResponder(request)) {
     return error('No tenés permiso para responder desde este dispositivo.', 403);
   }
@@ -104,6 +100,9 @@ export async function POST(request: Request) {
         if (!siguiente) return error('Hay que elegir qué pasa con la pieza.', 409, { requiereDecision: true, estado: actual.estado });
         estado = siguiente;
       } else {
+        if (pedido.accion === 'desaprobar' && pedido.texto.trim().length < 10) {
+          return error('Escribí una nota de al menos 10 caracteres para desaprobar.', 400);
+        }
         estado = pedido.accion === 'aprobar' ? 'aprobado' : 'desaprobado';
       }
       if (texto) {
