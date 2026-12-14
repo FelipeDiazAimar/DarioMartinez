@@ -11,6 +11,7 @@ import {
   ClipboardCheck,
   Clock,
   Layers,
+  Mail,
   Plus,
   Printer,
   SlidersHorizontal,
@@ -22,6 +23,7 @@ import { SkeletonBox } from '@/components/skeletons';
 import { cn } from '@/lib/utils';
 import { ESTADOS, REVISION_VACIA, type Estado, type Pieza as DatosPieza, type Revision, type Tipo } from '@/lib/revision-tipos';
 import { BORDE_ESTADO, NOMBRE_TIPO, ORDEN_ESTADO, encabezados, hayTextoCorregido, resumenHilo } from './comun';
+import { Avisar } from './avisar';
 import { Cargar } from './cargar';
 import { Detalle } from './detalle';
 import { MarcaEstado } from './estado';
@@ -220,6 +222,7 @@ export default function RevisionPage() {
   const [accesoError, setAccesoError] = useState('');
   const [accesoOcupado, setAccesoOcupado] = useState(false);
   const toques = useRef<number[]>([]);
+  const [avisando, setAvisando] = useState(false);
 
   // La clave va después del # del enlace: el navegador no la manda al servidor ni queda en registros.
   useEffect(() => {
@@ -386,6 +389,12 @@ export default function RevisionPage() {
                   <Plus className="h-5 w-5" />
                   Cargar contenido o idea
                 </Button>
+                {responder && (
+                  <Button size="lg" variant="outline" className="w-full rounded-full bg-white px-6 sm:w-auto" onClick={() => setAvisando(true)}>
+                    <Mail className="mr-1 h-5 w-5" />
+                    Avisar pendientes
+                  </Button>
+                )}
               </div>
             )}
           </div>
@@ -576,6 +585,8 @@ export default function RevisionPage() {
           }}
         />
       )}
+
+      {avisando && responder && <Avisar alCerrar={() => setAvisando(false)} />}
 
       {acceso === 'pin' && (
         <TecladoPin titulo="Respuestas" digitos={7} ocupado={accesoOcupado} error={accesoError} alCompletar={activarRespuestas} alCerrar={() => setAcceso(null)} />
