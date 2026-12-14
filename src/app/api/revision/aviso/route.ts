@@ -52,7 +52,7 @@ export async function POST(request: Request) {
       return error('Se avisó recién. Esperá un par de minutos.', 429);
     }
 
-    const fallaron = await enviarAviso(aviso.correos, pendientes);
+    const fallaron = await enviarAviso(aviso.correos, pendientes, new URL('/revision', request.url).href);
     const enviados = aviso.correos.length - fallaron.length;
     if (!enviados) return error('No se pudo enviar. Revisá la cuenta de correo y su contraseña de aplicación.', 502);
 

@@ -4,7 +4,6 @@ import nodemailer from 'nodemailer';
 import { almacen, leerPiezas, leerRevisiones, leerTexto } from '@/lib/revision-servidor';
 
 export const CORREOS_MAXIMOS = 20;
-const ENLACE = 'https://dariomartinezcomputacion.com.ar/revision';
 
 export type Aviso = { correos: string[]; ultimoEnvio: string | null };
 
@@ -43,13 +42,13 @@ function cuenta() {
 export const correoConfigurado = () => cuenta() !== null;
 
 /** Un mail por persona, para que nadie vea las direcciones de los demás. Devuelve los que fallaron. */
-export async function enviarAviso(correos: string[], pendientes: number): Promise<string[]> {
+export async function enviarAviso(correos: string[], pendientes: number, enlace: string): Promise<string[]> {
   const auth = cuenta();
   if (!auth) throw new Error('Falta configurar la cuenta de correo.');
   const transporte = nodemailer.createTransport({ service: 'gmail', auth });
 
   const cantidad = pendientes === 1 ? '1 pieza pendiente' : `${pendientes} piezas pendientes`;
-  const texto = `Hola:\n\nHay ${cantidad} de revisión.\n\nPara verlas: ${ENLACE}\n\nDarío Martínez Computación`;
+  const texto = `Hola:\n\nHay ${cantidad} de revisión.\n\nPara verlas: ${enlace}\n\nDarío Martínez Computación`;
 
   const resultados = await Promise.allSettled(
     correos.map((to) =>
