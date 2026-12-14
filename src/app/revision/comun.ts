@@ -88,7 +88,8 @@ export function pedirHtml(lamina: Lamina, clave: string) {
       let ultimoError: unknown;
       for (let intento = 0; intento < 3; intento++) {
         try {
-          const r = await fetch(`/api/revision/lamina?id=${encodeURIComponent(lamina.id)}`, {
+          // `v` cambia con cada versión subida: sin él, el navegador sigue mostrando la que guardó.
+          const r = await fetch(`/api/revision/lamina?id=${encodeURIComponent(lamina.id)}&v=${encodeURIComponent(ruta)}`, {
             headers: { 'x-revision-clave': clave },
           });
           const datos = await r.json();
