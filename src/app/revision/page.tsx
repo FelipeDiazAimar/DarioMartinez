@@ -226,6 +226,10 @@ export default function RevisionPage() {
 
   // La clave va después del # del enlace: el navegador no la manda al servidor ni queda en registros.
   useEffect(() => {
+    const estadoInicial = new URLSearchParams(window.location.search).get('estado');
+    if (estadoInicial && (ESTADOS as readonly string[]).includes(estadoInicial)) {
+      setEstado(estadoInicial as Estado);
+    }
     const deEnlace = window.location.hash.slice(1);
     let guardada = '';
     try {

@@ -53,13 +53,17 @@ export async function enviarAviso(correos: string[], pendientes: number, enlace:
     ? 'Ya hay 1 pieza pendiente lista para revisar. Podés verla, aprobarla o dejar comentarios desde acá:'
     : `Ya hay ${pendientes} piezas pendientes listas para revisar. Podés verlas, aprobarlas o dejar comentarios desde acá:`;
   const texto = `Hola,\n\n${frase}\n\n${enlace}\n\nDarío Martínez Computación`;
-  const enlaceSeguro = enlace.replace(/[&"<>]/g, (c) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[c]!);
+  const escapar = (s: string) => s.replace(/[&"<>]/g, (c) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[c]!);
+  const enlaceSeguro = escapar(enlace);
+  const logoSeguro = escapar(new URL('/LOGO_CLARO.png', enlace).href);
   const html = [
     '<div style="font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;max-width:480px;color:#0f172a;font-size:15px;line-height:1.5;">',
     '<p style="margin:0 0 14px;">Hola,</p>',
-    `<p style="margin:0 0 20px;">${frase.replace(/(\d+ piezas? pendientes?)/, '<strong>$1</strong>')}</p>`,
-    `<p style="margin:0 0 22px;"><a href="${enlaceSeguro}" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-weight:600;padding:11px 22px;border-radius:999px;">Ver ${esUna ? 'pieza pendiente' : 'piezas pendientes'}</a></p>`,
-    '<p style="margin:0;color:#475569;font-size:14px;">Darío Martínez Computación</p>',
+    `<p style="margin:0 0 22px;">${frase.replace(/(\d+ piezas? pendientes?)/, '<strong>$1</strong>')}</p>`,
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>',
+    `<td valign="middle"><a href="${enlaceSeguro}" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-weight:600;padding:11px 22px;border-radius:999px;white-space:nowrap;">Ver ${esUna ? 'pieza pendiente' : 'piezas pendientes'}</a></td>`,
+    `<td valign="middle" align="right" style="padding-left:16px;"><img src="${logoSeguro}" alt="Darío Martínez Computación" height="64" style="display:block;height:64px;width:auto;margin-left:auto;" /></td>`,
+    '</tr></table>',
     '</div>',
   ].join('');
 
