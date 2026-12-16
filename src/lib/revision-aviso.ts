@@ -47,16 +47,30 @@ export async function enviarAviso(correos: string[], pendientes: number, enlace:
   if (!auth) throw new Error('Falta configurar la cuenta de correo.');
   const transporte = nodemailer.createTransport({ service: 'gmail', auth });
 
-  const cantidad = pendientes === 1 ? '1 pieza pendiente' : `${pendientes} piezas pendientes`;
-  const texto = `Hola:\n\nHay ${cantidad} de revisión.\n\nPara verlas: ${enlace}\n\nDarío Martínez Computación`;
+  const esUna = pendientes === 1;
+  const asunto = esUna ? 'Nueva pieza para revisar (1)' : `Nuevas piezas para revisar (${pendientes})`;
+  const frase = esUna
+    ? 'Ya hay 1 pieza pendiente lista para revisar. Podés verla, aprobarla o dejar comentarios desde acá:'
+    : `Ya hay ${pendientes} piezas pendientes listas para revisar. Podés verlas, aprobarlas o dejar comentarios desde acá:`;
+  const texto = `Hola,\n\n${frase}\n\n${enlace}\n\nDarío Martínez Computación`;
+  const enlaceSeguro = enlace.replace(/[&"<>]/g, (c) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[c]!);
+  const html = [
+    '<div style="font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;max-width:480px;color:#0f172a;font-size:15px;line-height:1.5;">',
+    '<p style="margin:0 0 14px;">Hola,</p>',
+    `<p style="margin:0 0 20px;">${frase.replace(/(\d+ piezas? pendientes?)/, '<strong>$1</strong>')}</p>`,
+    `<p style="margin:0 0 22px;"><a href="${enlaceSeguro}" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-weight:600;padding:11px 22px;border-radius:999px;">Ver ${esUna ? 'pieza pendiente' : 'piezas pendientes'}</a></p>`,
+    '<p style="margin:0;color:#475569;font-size:14px;">Darío Martínez Computación</p>',
+    '</div>',
+  ].join('');
 
   const resultados = await Promise.allSettled(
     correos.map((to) =>
       transporte.sendMail({
         from: { name: 'Darío Martínez Computación', address: auth.user },
         to,
-        subject: `Hay ${cantidad} de revisión`,
+        subject: asunto,
         text: texto,
+        html,
       }),
     ),
   );
