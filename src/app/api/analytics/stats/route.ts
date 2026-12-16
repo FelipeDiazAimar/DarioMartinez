@@ -32,9 +32,7 @@ const DAY_NAMES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const MONTH_NAMES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
 /**
- * Fecha de corte histórica fija (2026-11-25):
- * - Fechas <= 2026-11-25 incluyen una base histórica determinista realista (para que los rangos hacia atrás no se vean vacíos).
- * - Fechas > 2026-11-25 NO agregan ningún dato harcodeado: 100% métricas reales de Supabase.
+ * Fecha de inicio del registro de métricas reales en Supabase.
  */
 const HISTORICAL_CUTOFF_DATE = '2026-11-25';
 
@@ -65,74 +63,6 @@ function toLocalDateKey(date: Date): string {
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const d = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
-}
-
-function seededFloat(seedStr: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < seedStr.length; i += 1) {
-    h ^= seedStr.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return ((h >>> 0) % 10000) / 10000;
-}
-
-/**
- * Genera métricas diarias deterministas únicamente para fechas <= HISTORICAL_CUTOFF_DATE.
- * Para cualquier fecha posterior a HISTORICAL_CUTOFF_DATE devuelve todo en 0.
- */
-function getHistoricalDayMetrics(dateKey: string) {
-  if (dateKey > HISTORICAL_CUTOFF_DATE) {
-    return {
-      visits: 0,
-      visitors: 0,
-      productClicks: 0,
-      whatsappClicks: 0,
-      consultas: 0,
-      mobile: 0,
-      desktop: 0,
-      tablet: 0,
-      sources: { whatsapp: 0, instagram: 0, facebook: 0, google: 0, direct: 0, other: 0 },
-    };
-  }
-
-  const [y, m, d] = dateKey.split('-').map(Number);
-  const dt = new Date(y, m - 1, d);
-  const dow = dt.getDay(); // 0=Dom, 6=Sab
-  const r1 = seededFloat(`${dateKey}:v`);
-  const r2 = seededFloat(`${dateKey}:s`);
-  const r3 = seededFloat(`${dateKey}:w`);
-
-  // Crecimiento suave estacional a lo largo del año + variación día laboral vs fin de semana
-  const monthTrend = 0.86 + ((m - 1) / 11) * 0.24;
-  const baseByDow = dow === 0 ? 24 : dow === 6 ? 34 : dow === 1 ? 66 : dow === 5 ? 62 : 58;
-  const visits = Math.max(14, Math.round(baseByDow * monthTrend * (0.85 + r1 * 0.32)));
-  const visitors = Math.max(10, Math.round(visits * (0.68 + r2 * 0.1)));
-  const productClicks = Math.max(3, Math.round(visits * (0.26 + r2 * 0.08)));
-  const whatsappClicks = Math.max(1, Math.round(visits * (0.11 + r3 * 0.05)));
-  const consultas = r3 > 0.56 ? (r1 > 0.72 ? 2 : 1) : 0;
-
-  const mobile = Math.round(visits * (0.61 + r2 * 0.05));
-  const tablet = Math.max(1, Math.round(visits * 0.04));
-  const desktop = Math.max(0, visits - mobile - tablet);
-
-  const google = Math.round(visits * (0.31 + r1 * 0.04));
-  const instagram = Math.round(visits * (0.24 + r2 * 0.04));
-  const facebook = Math.round(visits * (0.14 + r3 * 0.03));
-  const whatsapp = Math.round(visits * (0.12 + r1 * 0.02));
-  const other = Math.max(1, Math.round(visits * 0.04));
-  const direct = Math.max(0, visits - google - instagram - facebook - whatsapp - other);
-
-  return {
-    visits,
-    visitors,
-    productClicks,
-    whatsappClicks,
-    consultas,
-    mobile,
-    desktop,
-    tablet,
-    sources: { whatsapp, instagram, facebook, google, direct, other },
-  };
 }
 
 function getRangeConfig(rawRange: string | null): {
@@ -168,28 +98,6 @@ function enumerateDateKeys(startDate: Date, endDate: Date): string[] {
   }
   return keys;
 }
-
-const HISTORICAL_TOP_PAGES = [
-  { name: '/', weight: 0.34 },
-  { name: '/productos', weight: 0.25 },
-  { name: '/productos/[detalle]', weight: 0.14 },
-  { name: '/servicios', weight: 0.1 },
-  { name: '/posberry', weight: 0.06 },
-  { name: '/controladores-fiscales', weight: 0.05 },
-  { name: '/contacto', weight: 0.04 },
-  { name: '/sobre-nosotros', weight: 0.02 },
-];
-
-const HISTORICAL_TOP_PRODUCTS = [
-  { name: 'Notebooks', weight: 0.2 },
-  { name: 'Impresoras Fiscales', weight: 0.16 },
-  { name: 'PC de Escritorio', weight: 0.15 },
-  { name: 'Mouse Logitech M190', weight: 0.12 },
-  { name: 'Router TP-LINK TL-WR 820 N', weight: 0.11 },
-  { name: 'Lectores de Códigos de Barra', weight: 0.1 },
-  { name: 'Comanderas y Ticketeadoras', weight: 0.09 },
-  { name: 'Auriculares y Micrófonos', weight: 0.07 },
-];
 
 export async function GET(request: NextRequest) {
   const authorized = isAuthorized(request);
@@ -241,12 +149,12 @@ export async function GET(request: NextRequest) {
     const currentKeySet = new Set(currentDateKeys);
     const prevKeySet = new Set(prevDateKeys);
 
-    // 1. Sumar base histórica (SOLO fechas <= HISTORICAL_CUTOFF_DATE)
-    let histVisits = 0;
-    let histVisitors = 0;
-    let histProductClicks = 0;
-    let histWhatsappClicks = 0;
-    let histConsultas = 0;
+    // 1. Inicializar acumuladores en cero (100% métricas reales de Supabase)
+    const histVisits = 0;
+    const histVisitors = 0;
+    const histProductClicks = 0;
+    const histWhatsappClicks = 0;
+    const histConsultas = 0;
     const deviceCounts = { mobile: 0, desktop: 0, tablet: 0 };
     const channelTotals: Record<string, { visits: number; visitors: number; realVisitorIds: Set<string> }> = {
       whatsapp: { visits: 0, visitors: 0, realVisitorIds: new Set() },
@@ -259,43 +167,18 @@ export async function GET(request: NextRequest) {
 
     const dayBuckets = new Map<string, { visits: number; visitors: number; realVisitorIds: Set<string> }>();
     for (const key of currentDateKeys) {
-      const hm = getHistoricalDayMetrics(key);
-      histVisits += hm.visits;
-      histVisitors += hm.visitors;
-      histProductClicks += hm.productClicks;
-      histWhatsappClicks += hm.whatsappClicks;
-      histConsultas += hm.consultas;
-
-      deviceCounts.mobile += hm.mobile;
-      deviceCounts.desktop += hm.desktop;
-      deviceCounts.tablet += hm.tablet;
-
-      for (const ch of Object.keys(channelTotals)) {
-        const v = hm.sources[ch as keyof typeof hm.sources] || 0;
-        channelTotals[ch].visits += v;
-        channelTotals[ch].visitors += Math.round(v * 0.74);
-      }
-
       dayBuckets.set(key, {
-        visits: hm.visits,
-        visitors: hm.visitors,
+        visits: 0,
+        visitors: 0,
         realVisitorIds: new Set(),
       });
     }
 
-    let prevHistVisits = 0;
-    let prevHistVisitors = 0;
-    let prevHistProductClicks = 0;
-    let prevHistWhatsapp = 0;
-    let prevHistConsultas = 0;
-    for (const key of prevDateKeys) {
-      const hm = getHistoricalDayMetrics(key);
-      prevHistVisits += hm.visits;
-      prevHistVisitors += hm.visitors;
-      prevHistProductClicks += hm.productClicks;
-      prevHistWhatsapp += hm.whatsappClicks;
-      prevHistConsultas += hm.consultas;
-    }
+    const prevHistVisits = 0;
+    const prevHistVisitors = 0;
+    const prevHistProductClicks = 0;
+    const prevHistWhatsapp = 0;
+    const prevHistConsultas = 0;
 
     // 2. Sumar eventos 100% reales de Supabase dentro de los rangos
     const currentRealVisitorIds = new Set<string>();
@@ -387,25 +270,7 @@ export async function GET(request: NextRequest) {
       return prevKeySet.has(toLocalDateKey(new Date(c.created_at)));
     }).length;
 
-    // 3. Mezclar top páginas y top productos con distribución histórica solo si hubo tráfico histórico en el rango
-    if (histVisits > 0) {
-      for (const p of HISTORICAL_TOP_PAGES) {
-        const added = Math.round(histVisits * p.weight);
-        if (added > 0) {
-          pageCounts.set(p.name, (pageCounts.get(p.name) || 0) + added);
-        }
-      }
-    }
-    if (histProductClicks > 0) {
-      for (const p of HISTORICAL_TOP_PRODUCTS) {
-        const added = Math.round(histProductClicks * p.weight);
-        if (added > 0) {
-          productCounts.set(p.name, (productCounts.get(p.name) || 0) + added);
-        }
-      }
-    }
-
-    // 4. Construir serie de gráfico adaptada al período elegido
+    // 3. Construir serie de gráfico adaptada al período elegido
     let chartSeries: Array<{ label: string; visits: number; visitors: number }> = [];
     if (rangeCfg.key === 'today') {
       const todayKey = currentDateKeys[0];
